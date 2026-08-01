@@ -74,5 +74,9 @@ owns the headers that decide it: CSP, HSTS, `X-Content-Type-Options`,
 `Referrer-Policy`, `Permissions-Policy`, frame-ancestors.
 
 This is the cheapest possible credibility test, and the cheapest possible way to
-lose credibility. Run `POST /api/scan` against `radar.hackthe.world` as part of
-the launch checklist.
+lose credibility.
+
+**Run it from outside the Worker.** `POST /api/scan` against
+`radar.hackthe.world` does not work: a Worker fetching its own route loops back
+and Cloudflare returns 522, so Radar grades an error page. Use an external
+client — see `docs/ENGINEERING/GOTCHAS.md`.
