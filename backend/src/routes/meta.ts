@@ -10,12 +10,15 @@ import { BASE_MAX, BASE_POINT_BUDGET, BONUS_MAX, SCORE_MAX } from '../scanner/sc
 
 export async function getHealth(context: RequestContext): Promise<Response> {
   // A health check that only returns 200 proves the Worker started, not that it
-  // can do its job. This one touches D1.
-  let database: 'ok' | 'unreachable' = 'ok';
+  // can do its job. `SELECT 1` is barely better: it succeeds against a database
+  // with no schema, which is exactly the state a fresh deploy is in before
+  // migrations run — and then every scan 500s while health reports "ok".
+  // Querying a real table catches that.
+  let database: 'ok' | 'schema_missing' | 'unreachable' = 'ok';
   try {
-    await context.env.DB.prepare('SELECT 1').first();
-  } catch {
-    database = 'unreachable';
+    await context.env.DB.prepare('SELECT COUNT(*) AS total FROM scans').first();
+  } catch (cause) {
+    database = String(cause).includes('no such table') ? 'schema_missing' : 'unreachable';
   }
 
   return json(
