@@ -22,6 +22,27 @@ nobody has stepped on yet).
 
 ---
 
+## [2026-08-01] medium: Radar cannot scan its own hostname
+**Cause:** a Worker fetching a URL on its own route loops back into itself.
+Cloudflare terminates it and returns **HTTP 522 with a `text/plain` body**, so
+the scan grades an error page. The first production self-scan reported 39/F for
+a site that was serving fine.
+**Fix:** partially mitigated — a 5xx response now adds a note to `meta.notes`
+saying the findings describe an error page, so the report is honest instead of
+confidently wrong. It cannot be fixed properly from inside the Worker.
+**Consequence for dogfooding:** `docs/SPEC/QUALITY.md` says Radar must score A or
+better on its own scan. That check has to be run from **outside** the Worker —
+an external HTTP client, or a second Worker on a different route. Do not use
+`POST /api/scan` against `radar.hackthe.world` and believe the answer.
+
+## [2026-08-01] high: `/api/health` reported "ok" against a schema-less database
+**Cause:** the check was `SELECT 1`, which succeeds on an empty D1 database.
+After the first production deploy, migrations had not run — health said
+`database: "ok"` while every scan returned a 500.
+**Fix:** health now queries a real table and distinguishes `schema_missing`
+from `unreachable`. If you add a health check anywhere, make it exercise the
+thing it claims to prove.
+
 ## [2026-07-31] note: an unreachable site used to score 30 points
 **Cause:** `checkCookies` returned `not_applicable` with full marks when no
 cookies were seen, and `checkRedirectChain` scored a short chain as safe. Both

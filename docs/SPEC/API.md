@@ -73,7 +73,13 @@ Run a scan. Works signed in or as a guest.
 }
 ```
 
-Takes 2–12 seconds. Show progress; do not let the user think it hung.
+Takes anywhere from ~50ms to 12 seconds depending on how far the target is from
+Cloudflare's edge. Show progress; do not let the user think it hung.
+
+**`report.meta.notes`** carries non-fatal caveats — the target returned a 5xx so
+the findings describe an error page, the homepage was not HTML, the CORS probe
+did not complete. Render them above the findings when present. They are the
+difference between an honest report and a confidently wrong one.
 
 ### GET /api/scan/:id
 
@@ -290,11 +296,15 @@ Real numbers. Do not invent scarcity the backend is not reporting.
 
 ### GET /api/health
 
-`200` when D1 answers, `503` when it does not.
+`200` when the database is usable, `503` otherwise.
 
 ```jsonc
 { "status": "ok", "environment": "production", "engineVersion": "1.0.0", "database": "ok" }
 ```
+
+`database` is `ok`, `schema_missing` (D1 answers but migrations have not run) or
+`unreachable`. It queries a real table, not `SELECT 1` — an empty database
+answers `SELECT 1` happily while every scan 500s.
 
 ### GET /api/catalogue
 
