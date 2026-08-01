@@ -1,8 +1,12 @@
+---
+import homeContent from "../../../content/home.json";
+---
+
 <footer class="site-footer">
   <a class="brand brand-small" href="/" data-link>RADAR<span aria-hidden="true">°</span></a>
-  <p>Publicly visible configuration, explained clearly.</p>
+  <p data-cms="home.json#footer.tagline">{homeContent.footer.tagline}</p>
   <nav aria-label="Footer navigation">
-    <a href="/plus" data-link>Plus early access</a>
-    <a href="/account" data-link>Account</a>
+    <a href="/plus" data-link data-cms="home.json#footer.plus">{homeContent.footer.plus}</a>
+    <a href="/account" data-link data-cms="home.json#footer.account">{homeContent.footer.account}</a>
   </nav>
 </footer>

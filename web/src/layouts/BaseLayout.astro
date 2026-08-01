@@ -1,6 +1,7 @@
 ---
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
+import homeContent from "../../../content/home.json";
 import "../styles/global.css";
 
 interface Props {
@@ -9,8 +10,8 @@ interface Props {
 }
 
 const {
-  title = "Radar — see what your website exposes",
-  description = "Radar scans publicly visible website security configuration and turns the findings into a clear report.",
+  title = homeContent.metadata.title,
+  description = homeContent.metadata.description,
 } = Astro.props;
 ---
 

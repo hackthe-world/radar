@@ -1,5 +1,6 @@
 const main = typeof document === "undefined" ? null : document.querySelector("#main");
 const toast = typeof document === "undefined" ? null : document.querySelector(".toast");
+const homeContent = typeof window === "undefined" ? null : window.__RADAR_HOME_CONTENT__;
 
 const categoryNames = {
   transport: "HTTPS and TLS",
@@ -11,14 +12,6 @@ const categoryNames = {
   disclosure: "Public disclosure",
   technology: "Technology",
 };
-
-const exampleFindings = [
-  ["HTTPS Enforced", "pass"],
-  ["TLS Certificate", "pass"],
-  ["Content Security Policy (CSP)", "warn"],
-  ["Subresource Integrity (SRI)", "warn"],
-  ["Exposed Files", "pass"],
-];
 
 let cataloguePromise;
 let clerkPromise;
@@ -138,13 +131,15 @@ function bindLinks() {
 }
 
 function scanForm(id, compact = false) {
+  const buttonPath = compact ? "closing.scanButton" : "hero.scanButton";
+  const buttonLabel = compact ? homeContent.closing.scanButton : homeContent.hero.scanButton;
   return `
     <form class="scan-form" id="${id}" novalidate>
       <div class="terminal-input">
         <label for="${id}-url">radar@HackTheWorld:~$&nbsp; <span>scan</span></label>
-        <input id="${id}-url" name="url" type="text" inputmode="url" autocomplete="url" maxlength="255" placeholder="yourdomain.com" aria-describedby="${id}-message" required />
+        <input id="${id}-url" name="url" type="text" inputmode="url" autocomplete="url" maxlength="255" placeholder="${escapeHtml(homeContent.hero.placeholder)}" aria-describedby="${id}-message" required />
       </div>
-      <button class="button" type="submit">${compact ? "Scan" : "Scan site"} <span aria-hidden="true">→</span></button>
+      <button class="button" type="submit"><span data-cms="home.json#${buttonPath}">${escapeHtml(buttonLabel)}</span> <span aria-hidden="true">→</span></button>
       <p class="form-message" id="${id}-message" aria-live="polite"></p>
     </form>`;
 }
@@ -185,7 +180,9 @@ function bindScanForm(id) {
       }
     } finally {
       button.disabled = false;
-      button.innerHTML = `${id === "closing-scan" ? "Scan" : "Scan site"} <span aria-hidden="true">→</span>`;
+      const buttonPath = id === "closing-scan" ? "closing.scanButton" : "hero.scanButton";
+      const buttonLabel = id === "closing-scan" ? homeContent.closing.scanButton : homeContent.hero.scanButton;
+      button.innerHTML = `<span data-cms="home.json#${buttonPath}">${escapeHtml(buttonLabel)}</span> <span aria-hidden="true">→</span>`;
     }
   });
 }
@@ -214,33 +211,33 @@ async function claimGuestScans() {
 function terminalPreview() {
   return `
     <div class="terminal-window" aria-label="Example Radar report">
-      <div class="terminal-bar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>RADAR</span><span></span></div>
+      <div class="terminal-bar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span data-cms="home.json#terminal.title">${escapeHtml(homeContent.terminal.title)}</span><span></span></div>
       <div class="terminal-body">
-        <p class="command"><span>radar@HackTheWorld:~$</span> scan yourdomain.com</p>
+        <p class="command"><span data-cms="home.json#terminal.prompt">${escapeHtml(homeContent.terminal.prompt)}</span> <b data-cms="home.json#terminal.command">${escapeHtml(homeContent.terminal.command)}</b></p>
         <div class="terminal-list">
-          ${exampleFindings.map(([title, status], index) => `
+          ${homeContent.terminal.rows.map((row, index) => `
             <div class="terminal-check">
-              <span class="terminal-state terminal-state-${status}" aria-hidden="true"></span>
-              <span><strong>${index + 1}. ${title}</strong><small>Status: <em>${status === "pass" ? "OK" : "Warning"}</em></small></span>
+              <span class="terminal-state terminal-state-${row.status === "OK" ? "pass" : "warn"}" aria-hidden="true"></span>
+              <span><strong>${index + 1}. <span data-cms="home.json#terminal.rows.${index}.title">${escapeHtml(row.title)}</span></strong><small>Status: <em data-cms="home.json#terminal.rows.${index}.status">${escapeHtml(row.status)}</em></small></span>
             </div>`).join("")}
         </div>
-        <div class="terminal-score"><span>Overall Grade <strong class="grade">B</strong></span><span>Score: <strong>78</strong> / 100</span></div>
+        <div class="terminal-score"><span><span data-cms="home.json#terminal.gradeLabel">${escapeHtml(homeContent.terminal.gradeLabel)}</span> <strong class="grade" data-cms="home.json#terminal.grade">${escapeHtml(homeContent.terminal.grade)}</strong></span><span><span data-cms="home.json#terminal.scoreLabel">${escapeHtml(homeContent.terminal.scoreLabel)}</span> <strong data-cms="home.json#terminal.score">${escapeHtml(homeContent.terminal.score)}</strong> / 100</span></div>
       </div>
     </div>`;
 }
 
 function homePage() {
-  document.title = "Radar — see what your website exposes";
+  document.title = homeContent.metadata.title;
   main.innerHTML = `
     <section class="hero" id="scan">
       <div>
-        <h1>See what your site <em>exposes.</em> Fix what <span>matters.</span></h1>
-        <p class="hero-subhead">RADAR reads your website’s publicly visible security configuration<br />and highlights what deserves attention.</p>
+        <h1><span data-cms="home.json#hero.firstLine">${escapeHtml(homeContent.hero.firstLine)}</span> <em data-cms="home.json#hero.firstAccent">${escapeHtml(homeContent.hero.firstAccent)}</em> <span data-cms="home.json#hero.secondLine">${escapeHtml(homeContent.hero.secondLine)}</span> <span class="hero-accent" data-cms="home.json#hero.secondAccent">${escapeHtml(homeContent.hero.secondAccent)}</span></h1>
+        <p class="hero-subhead"><span data-cms="home.json#hero.bodyFirstLine">${escapeHtml(homeContent.hero.bodyFirstLine)}</span><br /><span data-cms="home.json#hero.bodySecondLine">${escapeHtml(homeContent.hero.bodySecondLine)}</span></p>
         ${scanForm("hero-scan")}
         <div class="proof-row" aria-label="Scan benefits">
-          <span class="proof-pill"><i class="proof-icon proof-user" aria-hidden="true"></i>No sign in required</span>
-          <span class="proof-pill"><i class="proof-icon proof-bolt" aria-hidden="true"></i>Fast results</span>
-          <span class="proof-pill"><i class="proof-icon proof-shield" aria-hidden="true"></i>12 scored checks</span>
+          <span class="proof-pill"><i class="proof-icon proof-user" aria-hidden="true"></i><span data-cms="home.json#hero.proofNoSignIn">${escapeHtml(homeContent.hero.proofNoSignIn)}</span></span>
+          <span class="proof-pill"><i class="proof-icon proof-bolt" aria-hidden="true"></i><span data-cms="home.json#hero.proofFast">${escapeHtml(homeContent.hero.proofFast)}</span></span>
+          <span class="proof-pill"><i class="proof-icon proof-shield" aria-hidden="true"></i><span data-cms="home.json#hero.proofChecks">${escapeHtml(homeContent.hero.proofChecks)}</span></span>
         </div>
       </div>
       ${terminalPreview()}
@@ -248,9 +245,9 @@ function homePage() {
 
     <section class="section" id="checks">
       <div class="container">
-        <p class="section-kicker">Checks</p>
-        <h2 class="section-title">A clear view of the configuration browsers can see.</h2>
-        <p class="section-lead">Radar groups each finding by what it protects, then shows the evidence behind the result.</p>
+        <p class="section-kicker" data-cms="home.json#checks.kicker">${escapeHtml(homeContent.checks.kicker)}</p>
+        <h2 class="section-title" data-cms="home.json#checks.title">${escapeHtml(homeContent.checks.title)}</h2>
+        <p class="section-lead" data-cms="home.json#checks.description">${escapeHtml(homeContent.checks.description)}</p>
         <div class="card-grid" id="catalogue-grid" aria-live="polite">
           <article class="card"><h3>Loading checks…</h3><p>Radar is reading the current scan catalogue.</p></article>
         </div>
@@ -259,22 +256,22 @@ function homePage() {
 
     <section class="section">
       <div class="container">
-        <p class="section-kicker">Example report</p>
-        <h2 class="section-title">The result is useful before you read every finding.</h2>
+        <p class="section-kicker" data-cms="home.json#exampleReport.kicker">${escapeHtml(homeContent.exampleReport.kicker)}</p>
+        <h2 class="section-title" data-cms="home.json#exampleReport.title">${escapeHtml(homeContent.exampleReport.title)}</h2>
         <div class="report-preview">
           <div class="score-card">
-            <div><span class="section-kicker">Overall score</span><div class="score-number">78<span>/100</span></div></div>
-            <div class="grade-large">Grade B</div>
+            <div><span class="section-kicker" data-cms="home.json#exampleReport.scoreLabel">${escapeHtml(homeContent.exampleReport.scoreLabel)}</span><div class="score-number">78<span>/100</span></div></div>
+            <div class="grade-large" data-cms="home.json#exampleReport.grade">${escapeHtml(homeContent.exampleReport.grade)}</div>
             <div class="summary-row">
-              <div class="summary-stat"><strong>9</strong><span>Passed</span></div>
-              <div class="summary-stat"><strong>2</strong><span>Warnings</span></div>
-              <div class="summary-stat"><strong>2</strong><span>Failed</span></div>
+              <div class="summary-stat"><strong>9</strong><span data-cms="home.json#exampleReport.passed">${escapeHtml(homeContent.exampleReport.passed)}</span></div>
+              <div class="summary-stat"><strong>2</strong><span data-cms="home.json#exampleReport.warnings">${escapeHtml(homeContent.exampleReport.warnings)}</span></div>
+              <div class="summary-stat"><strong>2</strong><span data-cms="home.json#exampleReport.failed">${escapeHtml(homeContent.exampleReport.failed)}</span></div>
             </div>
           </div>
           <article class="finding-card">
-            <div class="finding-head"><div><p class="section-kicker">Content Security Policy</p><h3>Broad script sources allow more code than needed</h3></div><span class="status status-warn">WARN</span></div>
-            <p>The policy allows inline scripts. If an attacker can place content on the page, the browser has fewer limits on what that content can run.</p>
-            <dl class="evidence"><dt>Observed directive</dt><dd>script-src 'self' 'unsafe-inline'</dd></dl>
+            <div class="finding-head"><div><p class="section-kicker" data-cms="home.json#exampleReport.findingKicker">${escapeHtml(homeContent.exampleReport.findingKicker)}</p><h3 data-cms="home.json#exampleReport.findingTitle">${escapeHtml(homeContent.exampleReport.findingTitle)}</h3></div><span class="status status-warn">WARN</span></div>
+            <p data-cms="home.json#exampleReport.findingDescription">${escapeHtml(homeContent.exampleReport.findingDescription)}</p>
+            <dl class="evidence"><dt data-cms="home.json#exampleReport.evidenceLabel">${escapeHtml(homeContent.exampleReport.evidenceLabel)}</dt><dd>script-src 'self' 'unsafe-inline'</dd></dl>
           </article>
         </div>
       </div>
@@ -282,42 +279,38 @@ function homePage() {
 
     <section class="section" id="how-it-works">
       <div class="container">
-        <p class="section-kicker">How it works</p>
-        <h2 class="section-title">A report in 3 steps.</h2>
+        <p class="section-kicker" data-cms="home.json#howItWorks.kicker">${escapeHtml(homeContent.howItWorks.kicker)}</p>
+        <h2 class="section-title" data-cms="home.json#howItWorks.title">${escapeHtml(homeContent.howItWorks.title)}</h2>
         <div class="steps">
-          <article class="step"><h3>Enter a domain</h3><p>Use a domain or full URL. Radar scans the website origin.</p></article>
-          <article class="step"><h3>Radar runs the checks</h3><p>Publicly visible headers, redirects, cookies, content, and technology are reviewed.</p></article>
-          <article class="step"><h3>Share the report</h3><p>Use the temporary report link with a developer, client, or teammate.</p></article>
+          ${homeContent.howItWorks.steps.map((step, index) => `<article class="step"><h3 data-cms="home.json#howItWorks.steps.${index}.title">${escapeHtml(step.title)}</h3><p data-cms="home.json#howItWorks.steps.${index}.description">${escapeHtml(step.description)}</p></article>`).join("")}
         </div>
       </div>
     </section>
 
     <section class="section">
       <div class="container">
-        <p class="section-kicker">Why Radar</p>
-        <h2 class="section-title">Built for action, not a wall of headers.</h2>
+        <p class="section-kicker" data-cms="home.json#benefits.kicker">${escapeHtml(homeContent.benefits.kicker)}</p>
+        <h2 class="section-title" data-cms="home.json#benefits.title">${escapeHtml(homeContent.benefits.title)}</h2>
         <div class="benefit-grid">
-          <article class="benefit"><h3>Catch risky configuration</h3><p>See the gaps a visitor's browser can already observe.</p></article>
-          <article class="benefit"><h3>Understand each finding</h3><p>Plain descriptions explain what Radar saw and why it matters.</p></article>
-          <article class="benefit"><h3>Share a clean report</h3><p>Give developers and clients one link with the score, evidence, and metadata.</p></article>
+          ${homeContent.benefits.items.map((item, index) => `<article class="benefit"><h3 data-cms="home.json#benefits.items.${index}.title">${escapeHtml(item.title)}</h3><p data-cms="home.json#benefits.items.${index}.description">${escapeHtml(item.description)}</p></article>`).join("")}
         </div>
       </div>
     </section>
 
     <section class="section" id="plans">
       <div class="container">
-        <p class="section-kicker">Plans</p>
-        <h2 class="section-title">Start with the full basic scan. Add depth when you need it.</h2>
+        <p class="section-kicker" data-cms="home.json#plans.kicker">${escapeHtml(homeContent.plans.kicker)}</p>
+        <h2 class="section-title" data-cms="home.json#plans.title">${escapeHtml(homeContent.plans.title)}</h2>
         <div class="plans">
           <article class="plan">
-            <span class="plan-label">Free</span><h3>Scan and save the essentials</h3>
-            <ul><li>10 scans per day</li><li>Last 10 scans</li><li>3 saved websites</li><li>48-hour report links</li></ul>
-            <a class="button button-quiet" href="/account" data-link>Create a free account</a>
+            <span class="plan-label" data-cms="home.json#plans.freeLabel">${escapeHtml(homeContent.plans.freeLabel)}</span><h3 data-cms="home.json#plans.freeTitle">${escapeHtml(homeContent.plans.freeTitle)}</h3>
+            <ul>${homeContent.plans.freeFeatures.map((item, index) => `<li data-cms="home.json#plans.freeFeatures.${index}">${escapeHtml(item)}</li>`).join("")}</ul>
+            <a class="button button-quiet" href="/account" data-link data-cms="home.json#plans.freeCta">${escapeHtml(homeContent.plans.freeCta)}</a>
           </article>
           <article class="plan plan-featured">
-            <span class="plan-label">Plus early access</span><h3>Deeper evidence and ongoing monitoring</h3>
-            <ul><li>Detailed evidence and remediation guidance</li><li>Advanced discovery on verified websites</li><li>Scheduled scans and change alerts</li><li>Permanent reports and exports</li></ul>
-            <a class="button" href="/plus" data-link>Reserve early access</a>
+            <span class="plan-label" data-cms="home.json#plans.plusLabel">${escapeHtml(homeContent.plans.plusLabel)}</span><h3 data-cms="home.json#plans.plusTitle">${escapeHtml(homeContent.plans.plusTitle)}</h3>
+            <ul>${homeContent.plans.plusFeatures.map((item, index) => `<li data-cms="home.json#plans.plusFeatures.${index}">${escapeHtml(item)}</li>`).join("")}</ul>
+            <a class="button" href="/plus" data-link data-cms="home.json#plans.plusCta">${escapeHtml(homeContent.plans.plusCta)}</a>
           </article>
         </div>
       </div>
@@ -325,24 +318,19 @@ function homePage() {
 
     <section class="section">
       <div class="container">
-        <p class="section-kicker">FAQ</p>
-        <h2 class="section-title">Straight answers before you scan.</h2>
+        <p class="section-kicker" data-cms="home.json#faq.kicker">${escapeHtml(homeContent.faq.kicker)}</p>
+        <h2 class="section-title" data-cms="home.json#faq.title">${escapeHtml(homeContent.faq.title)}</h2>
         <div class="faq">
-          <details><summary>Does Radar modify my website?</summary><p>No. The basic scan reads the same public responses a browser can receive. It does not submit forms or change website data.</p></details>
-          <details><summary>What does Radar scan?</summary><p>Radar checks publicly visible HTTPS, redirect, header, cookie, cross-origin, page content, disclosure, and technology configuration.</p></details>
-          <details><summary>How long does a report link work?</summary><p>Guest links last 24 hours. Free-account links last 48 hours. Plus reports are permanent.</p></details>
-          <details><summary>Why can a scan fail?</summary><p>A website can block automated requests, take too long to respond, or resolve to a target Radar will not access. Radar shows a specific error when that happens.</p></details>
-          <details><summary>Does a high grade prove a website is safe?</summary><p>No. Radar reports publicly visible configuration. It does not test authentication, authorization, database rules, or business logic.</p></details>
-          <details><summary>Why does advanced discovery need ownership verification?</summary><p>Deeper path and endpoint checks are limited to websites the customer has verified or is authorized to test.</p></details>
+          ${homeContent.faq.items.map((item, index) => `<details><summary data-cms="home.json#faq.items.${index}.question">${escapeHtml(item.question)}</summary><p data-cms="home.json#faq.items.${index}.answer">${escapeHtml(item.answer)}</p></details>`).join("")}
         </div>
       </div>
     </section>
 
     <section class="section closing">
       <div class="container">
-        <p class="section-kicker">Run a scan</p>
-        <h2 class="section-title">See what your website exposes.</h2>
-        <p class="section-lead">Enter a domain. Radar will return a shareable report.</p>
+        <p class="section-kicker" data-cms="home.json#closing.kicker">${escapeHtml(homeContent.closing.kicker)}</p>
+        <h2 class="section-title" data-cms="home.json#closing.title">${escapeHtml(homeContent.closing.title)}</h2>
+        <p class="section-lead" data-cms="home.json#closing.description">${escapeHtml(homeContent.closing.description)}</p>
         ${scanForm("closing-scan", true)}
       </div>
     </section>`;

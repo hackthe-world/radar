@@ -166,7 +166,14 @@ nothing. That is a legal boundary, not a style preference.
 Identity is terminal-inspired, per the product brief. There is no design system
 in the repo yet — establish one in `design_system/` and write down the rules.
 
-## 10. Before you open a PR
+## 10. CMS content
+
+Homepage marketing copy is stored in `content/home.json`. Astro embeds that
+file at build time, and the rendered homepage exposes matching `data-cms`
+targets for IND's Space CMS. The CMS site id and clean editor route are
+`hacktheworld-radar` and `/hacktheworld-radar`.
+
+## 11. Before you open a PR
 
 ```bash
 npm run typecheck
@@ -178,7 +185,7 @@ Then follow the branch model in `AGENTS.md`: work on `claude/<task>`, PR into
 `beta`, never push to `master`. Master deploys to production and only the human
 owner merges into it.
 
-## 11. Local development
+## 12. Local development
 
 ```bash
 npm install
