@@ -150,6 +150,16 @@ export async function collect(target: ScanTarget): Promise<ScanContext> {
 
   const finalUrl = https.finalUrl ?? target.url;
   const contentType = https.headers?.get('content-type') ?? '';
+
+  // A 5xx response still has headers, and scoring them is defensible — that is
+  // what the server is sending. But they are an error page's headers, which are
+  // often set by the CDN rather than the site, so the score may not describe the
+  // real site at all. Say so rather than reporting a confident wrong grade.
+  if (https.status !== null && https.status >= 500) {
+    notes.push(
+      `The site returned HTTP ${https.status}, so these findings describe an error page rather than the real homepage. Re-scan when the site is healthy.`,
+    );
+  }
   if (https.body !== null && contentType.toLowerCase().includes('html')) {
     context.html = extractHtmlFacts(https.body, finalUrl);
   } else if (https.body !== null) {
