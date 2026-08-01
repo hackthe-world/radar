@@ -9,6 +9,9 @@
   },
   "scripts": {
     "dev": "wrangler dev",
+    "dev:frontend": "astro dev",
+    "build": "astro build",
+    "test:frontend": "node web/app.test.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -22,6 +25,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260730.1",
+    "astro": "^7.1.6",
     "typescript": "^5.7.3",
     "vitest": "^4.1.0",
     "wrangler": "^4.118.0"

@@ -1,5 +1,5 @@
 ---
-updated: 2026-07-31
+updated: 2026-08-01
 owner: backend
 audience: the frontend agent
 ---
@@ -42,19 +42,17 @@ secret scanning, scheduled scans, alerts, PDF export. Those are Plus features
 and the product plan says to validate demand through reservations first. Do not
 build UI that promises them as available — market them as early access.
 
-## 2. Your job
+## 2. Frontend implementation
 
-Build `frontend/`. Everything currently in there is a placeholder; delete it.
+The source lives in `web/` and uses Astro as a build-only development tool.
+`npm run build` generates static HTML, CSS, and JavaScript in `frontend/`; Astro
+does not run in the Worker and adds no frontend runtime dependency.
 
-Stack per `docs/ENGINEERING/ARCHITECTURE.md`: whatever you use must build to
-**static files** in `frontend/`. The Worker serves them through the `ASSETS`
-binding with `not_found_handling: "single-page-application"`, so client-side
-routing works — any unmatched path gets `index.html`.
-
-If you add a build step, set the Cloudflare Workers Builds **build command** to
-produce `frontend/` (it is currently empty, and `npx wrangler deploy` is the
-deploy command). Do not change `main`, the `[assets]` block, or the routes in
-`wrangler.toml` without saying so in `docs/DECISIONS/`.
+The Worker serves `frontend/` through the existing `ASSETS` binding with
+`not_found_handling: "single-page-application"`, so client-side routing works —
+any unmatched path gets `index.html`. There is still one Worker, one deploy,
+and no Pages project. Do not change `main`, the `[assets]` block, or the routes
+in `wrangler.toml` without saying so in `docs/DECISIONS/`.
 
 ## 3. Surfaces to build
 
@@ -184,6 +182,7 @@ owner merges into it.
 
 ```bash
 npm install
+npm run build
 npx wrangler d1 migrations apply radar-db --local
 npm run dev
 ```
