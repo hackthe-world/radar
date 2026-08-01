@@ -1,0 +1,14 @@
+# Copy to .dev.vars for local `wrangler dev`. .dev.vars is git-ignored.
+# Real values live in `wrangler secret put` for deployed environments.
+# See docs/ENGINEERING/ENV.md.
+
+# Required. Minimum 32 characters. Generate: openssl rand -base64 32
+SESSION_SECRET=replace-me-with-at-least-32-characters-of-random
+
+# Sign-in. Without these, /api/auth/start returns 500; everything else works.
+# Register http://localhost:8787/api/auth/callback as a redirect URI in WorkOS.
+WORKOS_CLIENT_ID=client_replace_me
+WORKOS_API_KEY=sk_replace_me
+
+# Only needed when REQUIRE_TURNSTILE="true" in wrangler.toml.
+TURNSTILE_SECRET_KEY=

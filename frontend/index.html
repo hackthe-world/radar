@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Radar — backend online</title>
+    <style>
+      :root { color-scheme: dark; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #0b0f14;
+        color: #e6edf3;
+        font: 15px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        padding: 24px;
+      }
+      main { max-width: 46rem; }
+      h1 { font-size: 1.25rem; margin: 0 0 1rem; }
+      p { margin: 0 0 1rem; color: #8b949e; }
+      code { color: #2f81f7; }
+      ul { padding-left: 1.2rem; color: #8b949e; }
+      li { margin-bottom: .35rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Radar — backend is live, frontend not built yet</h1>
+      <p>
+        This placeholder is served from the <code>ASSETS</code> binding. The API is running
+        alongside it in the same Worker.
+      </p>
+      <p>Check it yourself:</p>
+      <ul>
+        <li><code>GET /api/health</code> — Worker and D1 status</li>
+        <li><code>GET /api/catalogue</code> — every check, its point value, and the grade bands</li>
+        <li><code>POST /api/scan</code> — <code>{ "url": "example.com" }</code></li>
+      </ul>
+      <p>
+        Frontend agent: start at <code>docs/FRONTEND_HANDOFF.md</code>, then
+        <code>docs/SPEC/API.md</code>. Replace every file in <code>frontend/</code> — nothing
+        here is worth keeping.
+      </p>
+    </main>
+  </body>
+</html>
