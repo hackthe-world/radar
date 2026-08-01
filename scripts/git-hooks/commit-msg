@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+# Wired up with:  git config core.hooksPath scripts/git-hooks
+# Delegates to the shared script so there is one copy of the rules.
+exec "$(dirname "$0")/../commit-hook.sh" "$@"

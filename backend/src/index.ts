@@ -1,0 +1,77 @@
+/**
+ * Radar Worker entry point.
+ *
+ * ONE deploy: this Worker serves the API under /api/* and hands everything else
+ * to the ASSETS binding (the static frontend). There is no Pages project and no
+ * second Worker — see docs/ENGINEERING/ARCHITECTURE.md.
+ */
+
+import { GUEST_ACTOR, resolveActor } from './auth.js';
+import type { Env } from './env.js';
+import { environmentOf } from './env.js';
+import { errorResponse } from './lib/http.js';
+import { logApiError, type LogContext } from './lib/log.js';
+import { toApiError } from './lib/errors.js';
+import { Router, type RequestContext } from './router.js';
+import { getMe } from './routes/account.js';
+import { handleCallback, signOut, startSignIn } from './routes/auth.js';
+import { getCatalogue, getHealth } from './routes/meta.js';
+import { plusStatus, reservePlus } from './routes/reservations.js';
+import { getScan, postScan } from './routes/scan.js';
+import { createSite, deleteSite, listSites } from './routes/sites.js';
+
+export const router = new Router()
+  .get('/api/health', getHealth)
+  .get('/api/catalogue', getCatalogue)
+  .post('/api/scan', postScan)
+  .get('/api/scan/:id', getScan)
+  .get('/api/auth/start', startSignIn)
+  .get('/api/auth/callback', handleCallback)
+  .post('/api/auth/signout', signOut)
+  .get('/api/me', getMe)
+  .get('/api/sites', listSites)
+  .post('/api/sites', createSite)
+  .delete('/api/sites/:id', deleteSite)
+  .post('/api/plus/reserve', reservePlus)
+  .get('/api/plus/status', plusStatus);
+
+/** Endpoints that must work without a session lookup. */
+const PUBLIC_ROUTES = new Set(['/api/health', '/api/catalogue']);
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+
+    // Anything that is not the API belongs to the frontend. `run_worker_first`
+    // in wrangler.toml means only /api/* reaches here first, but a direct hit on
+    // a missing asset falls through, so route it back explicitly.
+    if (!url.pathname.startsWith('/api/')) {
+      return env.ASSETS.fetch(request);
+    }
+
+    const requestId = crypto.randomUUID();
+    const log: LogContext = {
+      requestId,
+      environment: environmentOf(env),
+      route: url.pathname,
+      method: request.method,
+    };
+
+    try {
+      const { handler, params } = router.resolve(request.method, url.pathname);
+
+      const now = new Date();
+      const actor = PUBLIC_ROUTES.has(url.pathname) ? GUEST_ACTOR : await resolveActor(request, env, Math.floor(now.getTime() / 1000));
+
+      const context: RequestContext = { request, env, ctx, url, params, actor, log, now };
+      const response = await handler(context);
+      response.headers.set('X-Request-Id', requestId);
+      return response;
+    } catch (thrown) {
+      const error = toApiError(thrown);
+      // 4xx are the client's problem and would drown the logs; 5xx are ours.
+      if (error.status >= 500) logApiError(log, error);
+      return errorResponse(error, requestId);
+    }
+  },
+} satisfies ExportedHandler<Env>;
