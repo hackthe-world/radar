@@ -1,0 +1,72 @@
+#:schema node_modules/wrangler/config-schema.json
+#
+# THE ONE AND ONLY wrangler config for Radar.
+# One Worker, one deploy: `backend/` is the Worker, `frontend/` is the ASSETS binding.
+# There is no Cloudflare Pages project. If you think there is, your context is stale.
+
+name = "hacktheworld-radar"
+main = "backend/src/index.ts"
+compatibility_date = "2026-07-31"
+compatibility_flags = ["nodejs_compat"]
+
+# Static frontend. The frontend agent builds into ./frontend.
+# API paths hit the Worker first; everything else is served from assets.
+[assets]
+directory = "./frontend"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[observability]
+enabled = true
+
+[placement]
+mode = "smart"
+
+# Public product domain. The zone already has a proxied `*.hackthe.world` record,
+# so this route attaches without creating DNS. Rollback = delete this block.
+[[routes]]
+pattern = "radar.hackthe.world"
+zone_name = "hackthe.world"
+custom_domain = true
+
+[vars]
+ENVIRONMENT = "production"
+PUBLIC_BASE_URL = "https://radar.hackthe.world"
+# Turnstile enforcement on guest scans. Flip to "true" once the frontend renders
+# the widget and TURNSTILE_SECRET_KEY is set. See docs/ENGINEERING/ENV.md.
+REQUIRE_TURNSTILE = "false"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "radar-db"
+database_id = "cfebb7c8-e210-4f1b-95f5-941ef00a0271"
+migrations_dir = "backend/migrations"
+
+# ---------------------------------------------------------------------------
+# Beta / staging environment. Separate resources. Never points at prod.
+# Create the beta D1 database before first beta deploy:
+#   npx wrangler d1 create radar-db-beta   → paste the id below
+# ---------------------------------------------------------------------------
+[env.beta]
+name = "hacktheworld-radar-beta"
+
+[env.beta.assets]
+directory = "./frontend"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[env.beta.observability]
+enabled = true
+
+[env.beta.vars]
+ENVIRONMENT = "beta"
+PUBLIC_BASE_URL = "https://hacktheworld-radar-beta.inds-space.workers.dev"
+REQUIRE_TURNSTILE = "false"
+
+[[env.beta.d1_databases]]
+binding = "DB"
+database_name = "radar-db-beta"
+database_id = "PLACEHOLDER_CREATE_BETA_D1_BEFORE_DEPLOYING_BETA"
+migrations_dir = "backend/migrations"
