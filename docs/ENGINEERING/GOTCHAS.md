@@ -22,6 +22,32 @@ nobody has stepped on yet).
 
 ---
 
+## [2026-08-02] high: security headers shipped, deployed, and did nothing
+**Cause:** `run_worker_first = ["/api/*"]` in `wrangler.toml`. With a **path
+list**, only those paths invoke the Worker; every other request is answered by
+the asset layer directly and `backend/src/index.ts` never runs. So the code that
+adds Radar's security headers to asset responses was never on the path of an
+asset response. The headers existed, had passing tests, and deployed cleanly —
+and no HTML response ever carried one. Radar kept scoring 40/F on itself with
+the fix already live.
+**Fix:** `run_worker_first = true`, so every request goes through the Worker and
+`env.ASSETS.fetch()` is what talks to the asset layer. Costs one Worker
+invocation per asset; for a site this size that is nothing.
+**Corollary:** if you ever need per-path Worker routing back, remember that
+anything the Worker is solely responsible for — headers, redirects, logging —
+silently stops applying to every path not in the list.
+
+## [2026-08-02] note: Cloudflare Access sets its own CSP, which fakes out header checks
+**Cause:** while verifying the fix above, a header probe from outside the
+browser reported `Content-Security-Policy: PRESENT` and looked like a success.
+It was Cloudflare Access's **sign-in page** setting its own CSP
+(`frame-ancestors 'none'; connect-src 'self' …`). The Worker's policy was still
+absent.
+**Fix:** verify security headers from a session that actually reaches the app,
+and assert on a value only Radar would send — `upgrade-insecure-requests`, or
+the Clerk origin in `script-src`. "A CSP header exists" proves nothing while
+anything sits in front of the Worker.
+
 ## [2026-08-02] critical: adding a secret in the dashboard deployed a feature branch
 **Cause:** two safe-looking things combined into an unsafe one.
 
