@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-01
+updated: 2026-08-02
 owner: backend
 audience: the frontend agent
 ---
@@ -35,7 +35,14 @@ Working today:
 - Saved websites with per-plan caps
 - Plus early-access reservations
 - Plan-based redaction (evidence detail and remediation are Plus-only)
-- Turnstile verification, behind a flag that is currently off
+- Turnstile widgets on both scan forms, the Plus reservation form, and the
+  sign-in gate. Verification is server-side; enforcement is behind
+  `REQUIRE_TURNSTILE`, currently off pending `TURNSTILE_SITE_KEY`. Read both
+  from `GET /api/catalogue` — never hardcode either. See `DECISIONS/0008`.
+- Radar's own security headers, set by the Worker on every response
+  (`backend/src/lib/security-headers.ts`). **If you add a third-party script,
+  font or image host, add it to the CSP there or it will be blocked in
+  production and work fine in local dev.**
 
 Not built, on purpose: billing, multi-page crawling, TLS certificate details,
 secret scanning, scheduled scans, alerts, PDF export. Those are Plus features

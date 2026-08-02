@@ -1,5 +1,5 @@
 ---
-updated: 2026-07-31
+updated: 2026-08-02
 owner: product
 ---
 
@@ -69,14 +69,32 @@ Ten rules, no more.
 
 ## Dogfooding
 
-Radar must score **A or better on its own scan** before launch, and the frontend
-owns the headers that decide it: CSP, HSTS, `X-Content-Type-Options`,
-`Referrer-Policy`, `Permissions-Policy`, frame-ancestors.
+Radar must score **A or better on its own scan**.
+
+**Status: 100/105, grade S** — verified in production 2026-08-02.
+
+The headers that decide it are **not** the frontend's: they are set by
+`backend/src/lib/security-headers.ts`, on every response the Worker returns.
+That is deliberate. A static asset pipeline has no good place to keep a policy
+that has to name the Clerk origin decoded from a publishable key, and putting
+them in one place means one thing to check.
+
+`tests/unit/security-headers.test.ts` feeds Radar's real policy through Radar's
+real CSP evaluator, so weakening the policy fails CI for exactly the reason it
+would lower a customer's grade. That is the guard; this section is the intent.
+
+**Two things that will bite you when you re-check this:**
+
+1. `POST /api/scan` against `radar.hackthe.world` now works — the `SELF` service
+   binding handles it. But the binding reaches the Worker directly, so the
+   Cloudflare edge is not in the path and nothing the edge adds is visible. The
+   `http_to_https` 5 points are unreachable this way. **A self-scan is a floor,
+   not a ceiling.** Every self-scan says so in `meta.notes`.
+2. While Cloudflare Access sits in front of the site, an external HTTP client
+   gets Access's sign-in page — which sets a `Content-Security-Policy` of its
+   own. A check that only asserts "a CSP header exists" passes against a page
+   that is not Radar. Assert on `upgrade-insecure-requests`, or on the Clerk
+   origin in `script-src`.
 
 This is the cheapest possible credibility test, and the cheapest possible way to
 lose credibility.
-
-**Run it from outside the Worker.** `POST /api/scan` against
-`radar.hackthe.world` does not work: a Worker fetching its own route loops back
-and Cloudflare returns 522, so Radar grades an error page. Use an external
-client — see `docs/ENGINEERING/GOTCHAS.md`.

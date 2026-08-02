@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-01
+updated: 2026-08-02
 owner: backend
 ---
 
@@ -28,10 +28,6 @@ uploaded version", because the latest upload is usually a preview from a branch.
 Use `npx wrangler secret put`, which attaches the secret to the current
 deployment rather than promoting a preview. If you do use the dashboard, push
 `master` immediately afterwards.
-
-Nobody runs `wrangler deploy` by hand against production. If you find yourself
-about to, stop — the deployed state must be explainable from git, and a manual
-deploy makes that false.
 
 Nobody runs `wrangler deploy` by hand against production. If you find yourself
 about to, stop — the deployed state must be explainable from git, and a manual
@@ -163,9 +159,13 @@ Once, before this is really live:
 - [x] Intentionally omit `CLERK_JWT_KEY`; `CLERK_SECRET_KEY` provides the JWKS fallback
 - [x] Set the `CLERK_PUBLISHABLE_KEY` variable in the Cloudflare dashboard
 - [x] `npx wrangler secret put QUOTA_BYPASS_TOKEN` — temporary, see `DECISIONS/0007`
-- [ ] Confirm `GET /api/health` returns `{"status":"ok","database":"ok"}`
+- [x] Confirm `GET /api/health` returns `{"status":"ok","database":"ok"}` — 2026-08-02
 - [x] Create the Turnstile widget and set `TURNSTILE_SECRET_KEY`
-- [ ] Render Turnstile in the frontend, send its token, then flip `REQUIRE_TURNSTILE`
+- [x] Render Turnstile in the frontend and send its token — scan forms, Plus form, sign-in gate
+- [x] Confirm Radar scores A or better on its own scan — 100/105, grade S, 2026-08-02
+- [ ] Set the `TURNSTILE_SITE_KEY` variable, confirm the widget renders, **then** flip `REQUIRE_TURNSTILE` to `"true"`. In that order — enforcement without a site key rejects every guest scan with no widget on screen to solve.
+- [ ] Turn on Clerk's own bot protection (Clerk dashboard → User & Authentication → Attack protection). Radar cannot gate Clerk's hosted sign-up; only Clerk can. See `DECISIONS/0008`.
+- [ ] Decide what happens to the Cloudflare Access application in front of `radar.hackthe.world`. While it is there the site is private — deliberately, for now.
 
 Until the Clerk secrets are set, scanning works and any request carrying a
 session token returns a clean 500. That is the intended failure mode, not a bug.
