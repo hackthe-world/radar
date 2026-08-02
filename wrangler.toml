@@ -8,6 +8,7 @@ name = "hacktheworld-radar"
 main = "backend/src/index.ts"
 compatibility_date = "2026-07-31"
 compatibility_flags = ["nodejs_compat"]
+keep_vars = true
 
 # Static frontend. The frontend agent builds into ./frontend.
 # API paths hit the Worker first; everything else is served from assets.

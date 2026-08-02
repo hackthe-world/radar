@@ -36,25 +36,29 @@ npm run db:migrate:beta
 Binding names are identical across environments on purpose. Renaming one without
 updating this file and `DEPLOYMENT.md` is how a deploy fails at 2am.
 
-## Vars — `wrangler.toml`, not secret
+## Vars — not secret
 
 | Var | Purpose | Production | Beta |
 |---|---|---|---|
 | `ENVIRONMENT` | Tags logs | `production` | `beta` |
 | `PUBLIC_BASE_URL` | Report links, Clerk's `azp` check, and the host `SELF` routing matches on | `https://radar.hackthe.world` | the beta workers.dev URL |
 | `REQUIRE_TURNSTILE` | `"true"` enforces Turnstile on guest scans | `"false"` | `"false"` |
-| `CLERK_PUBLISHABLE_KEY` | Clerk key the frontend ships (`pk_…`). Not secret. | set once Clerk is configured | same |
+| `CLERK_PUBLISHABLE_KEY` | Clerk key the frontend ships (`pk_…`). Not secret. | Cloudflare dashboard | same |
 
 `PUBLIC_BASE_URL` is load-bearing in three places, not just cosmetic: report
 links, the `azp` claim Radar accepts from Clerk, and deciding which host is
 "self" for scanning.
 
+`wrangler.toml` sets `keep_vars = true`, so deploys preserve extra plain-text
+variables configured in the Cloudflare dashboard. Values declared in
+`wrangler.toml` remain the source of truth for their own names.
+
 ## Secrets — `wrangler secret put`, never in git
 
 | Secret | Required | Purpose | Where it comes from |
 |---|---|---|---|
-| `CLERK_SECRET_KEY` | recommended | Clerk Backend API key (`sk_…`). Fetches a user's email once per account; also fetches JWKS when `CLERK_JWT_KEY` is unset. At least this or `CLERK_JWT_KEY` is required for sign-in. | Clerk Dashboard → API keys |
-| `CLERK_JWT_KEY` | recommended | Clerk's JWT public key, PEM. When set, session verification is **networkless**. | Clerk Dashboard → API keys → Show JWT public key → PEM public key |
+| `CLERK_SECRET_KEY` | yes for sign-in | Clerk Backend API key (`sk_…`). Fetches a user's email once per account; also fetches JWKS when `CLERK_JWT_KEY` is unset. At least this or `CLERK_JWT_KEY` is required for sign-in. | Clerk Dashboard → API keys |
+| `CLERK_JWT_KEY` | optional | Clerk's JWT public key, PEM. When set, session verification is **networkless**. | Clerk Dashboard → API keys → Show JWT public key → PEM public key |
 | `TURNSTILE_SECRET_KEY` | only when `REQUIRE_TURNSTILE="true"` | Server-side siteverify key | Cloudflare Dashboard → Turnstile |
 | `QUOTA_BYPASS_TOKEN` | no — **temporary** | Presenting it in `X-Radar-Quota-Bypass` skips the daily scan limit. Any value you like. | You choose it. Remove before public launch. |
 
@@ -100,7 +104,8 @@ Sign-in needs a Clerk development instance. Copy `.dev.vars.example` so
 
 ## Still to configure
 
-- [ ] Set `CLERK_SECRET_KEY`, `CLERK_JWT_KEY` and the `CLERK_PUBLISHABLE_KEY` var
-- [ ] Set `QUOTA_BYPASS_TOKEN` (temporary)
-- [ ] Create the Turnstile widget, set `TURNSTILE_SECRET_KEY`, then flip `REQUIRE_TURNSTILE` to `"true"`
+- [x] Set `CLERK_SECRET_KEY` and the `CLERK_PUBLISHABLE_KEY` var; intentionally omit optional `CLERK_JWT_KEY`
+- [x] Set `QUOTA_BYPASS_TOKEN` (temporary)
+- [x] Create the Turnstile widget and set `TURNSTILE_SECRET_KEY`
+- [ ] Render Turnstile in the frontend, submit its token, then flip `REQUIRE_TURNSTILE` to `"true"`
 - [ ] Create `radar-db-beta` and fill in its id

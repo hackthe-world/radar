@@ -17,17 +17,17 @@ Nobody runs `wrangler deploy` by hand against production. If you find yourself
 about to, stop — the deployed state must be explainable from git, and a manual
 deploy makes that false.
 
+`keep_vars = true` preserves dashboard-managed plain-text variables such as
+`CLERK_PUBLISHABLE_KEY`; values explicitly declared in `wrangler.toml` still win.
+
 | Setting | Value |
 |---|---|
 | Repository | `hackthe-world/radar` |
 | Branch | `master` |
 | Root directory | `/` |
-| Build command | *(empty)* — dependencies are installed automatically |
+| Build command | `npm run build` |
 | Deploy command | `npx wrangler deploy` |
 | Previews | disabled |
-
-The frontend agent will need to set a build command once there is a build step.
-That is the only expected change to this table.
 
 ## The path a change takes
 
@@ -135,12 +135,13 @@ undoes the change. D1 supports time-travel restore for genuine data loss — see
 Once, before this is really live:
 
 - [x] `npm run db:migrate` — schema applied 2026-08-01
-- [ ] `npx wrangler secret put CLERK_SECRET_KEY`
-- [ ] `npx wrangler secret put CLERK_JWT_KEY` — optional, makes verification networkless
-- [ ] Set the `CLERK_PUBLISHABLE_KEY` var in `wrangler.toml` for the frontend
-- [ ] `npx wrangler secret put QUOTA_BYPASS_TOKEN` — temporary, see `DECISIONS/0007`
+- [x] `npx wrangler secret put CLERK_SECRET_KEY`
+- [x] Intentionally omit `CLERK_JWT_KEY`; `CLERK_SECRET_KEY` provides the JWKS fallback
+- [x] Set the `CLERK_PUBLISHABLE_KEY` variable in the Cloudflare dashboard
+- [x] `npx wrangler secret put QUOTA_BYPASS_TOKEN` — temporary, see `DECISIONS/0007`
 - [ ] Confirm `GET /api/health` returns `{"status":"ok","database":"ok"}`
-- [ ] Create the Turnstile widget, set `TURNSTILE_SECRET_KEY`, then flip `REQUIRE_TURNSTILE`
+- [x] Create the Turnstile widget and set `TURNSTILE_SECRET_KEY`
+- [ ] Render Turnstile in the frontend, send its token, then flip `REQUIRE_TURNSTILE`
 
 Until the Clerk secrets are set, scanning works and any request carrying a
 session token returns a clean 500. That is the intended failure mode, not a bug.
