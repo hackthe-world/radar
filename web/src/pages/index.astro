@@ -1,12 +1,24 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import homeContent from "../../../content/home.json";
+
+/*
+ * Escaped so the payload can never close its own tag, and so a strict CSP has
+ * nothing to object to. `<` is the only character that matters here — a
+ * literal `</script>` inside the JSON would end the block early.
+ */
+const serialisedContent = JSON.stringify(homeContent).replace(/</g, "\\u003c");
 ---
 
 <BaseLayout>
   <main id="main" tabindex="-1"></main>
-  <script is:inline define:vars={{ homeContent }}>
-    window.__RADAR_HOME_CONTENT__ = homeContent;
-  </script>
+  <!--
+    A data block, not a script. `type="application/json"` is never executed, so
+    it is allowed under a `script-src` with no 'unsafe-inline' — which is what
+    lets Radar ship a policy that scores full marks on its own scan. The old
+    `define:vars` version emitted a real inline script and would have forced
+    'unsafe-inline' into the policy.
+  -->
+  <script id="radar-home-content" type="application/json" is:inline set:html={serialisedContent}></script>
   <script is:inline type="module" src="/app.js"></script>
 </BaseLayout>

@@ -12,6 +12,7 @@ import { environmentOf } from './env.js';
 import { errorResponse } from './lib/http.js';
 import { logApiError, type LogContext } from './lib/log.js';
 import { toApiError } from './lib/errors.js';
+import { withSecurityHeaders } from './lib/security-headers.js';
 import { Router, type RequestContext } from './router.js';
 import { getMe } from './routes/account.js';
 import { postAuthChallenge } from './routes/challenge.js';
@@ -50,8 +51,13 @@ export default {
     // Anything that is not the API belongs to the frontend. `run_worker_first`
     // in wrangler.toml means only /api/* reaches here first, but a direct hit on
     // a missing asset falls through, so route it back explicitly.
+    //
+    // Security headers are added here rather than in the asset pipeline because
+    // this is the only place every frontend response passes through. Radar
+    // scored 40/F on its own scan until they existed — see
+    // backend/src/lib/security-headers.ts.
     if (!url.pathname.startsWith('/api/')) {
-      return env.ASSETS.fetch(request);
+      return withSecurityHeaders(await env.ASSETS.fetch(request), env);
     }
 
     const requestId = crypto.randomUUID();

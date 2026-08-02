@@ -1,6 +1,25 @@
 const main = typeof document === "undefined" ? null : document.querySelector("#main");
 const toast = typeof document === "undefined" ? null : document.querySelector(".toast");
-const homeContent = typeof window === "undefined" ? null : window.__RADAR_HOME_CONTENT__;
+
+/**
+ * Page copy, read from a `<script type="application/json">` data block.
+ *
+ * Not an inline script assigning to `window`: that would need 'unsafe-inline'
+ * in script-src, which is the single heaviest penalty in Radar's own scoring.
+ * A JSON data block is never executed, so a strict policy allows it.
+ */
+function readHomeContent() {
+  const node = document.getElementById("radar-home-content");
+  if (node === null) return null;
+  try {
+    return JSON.parse(node.textContent);
+  } catch (error) {
+    console.error("Radar could not read its page content.", error);
+    return null;
+  }
+}
+
+const homeContent = typeof document === "undefined" ? null : readHomeContent();
 
 const categoryNames = {
   transport: "HTTPS and TLS",

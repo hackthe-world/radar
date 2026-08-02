@@ -22,22 +22,34 @@ nobody has stepped on yet).
 
 ---
 
-## [2026-08-02] critical: production served a branch nobody had merged
-**Cause:** Cloudflare Workers Builds has **two** triggers, and only one of them
-is the one everybody thinks about. "Deploy default branch" watches `master`;
-**"Deploy non-production branches" watches `*`** and deploys to the *same
-production Worker*. So the last push to any branch wins.
+## [2026-08-02] critical: adding a secret in the dashboard deployed a feature branch
+**Cause:** two safe-looking things combined into an unsafe one.
 
-`origin/master` was six commits behind local `master` and the live Worker was
-running `origin/claude/frontend-radar` — a pre-Clerk backend with a newer
-frontend. `GET /api/catalogue` had no `clerk` field at all, so ClerkJS never
-initialised and every sign-in silently did nothing. The obvious hypotheses
-(wrong keys, wrong domain, `azp` mismatch) were all wrong: the Clerk code had
-simply never been deployed.
+1. Workers Builds uploads a **preview version** for every non-`master` branch
+   push. This is correct and harmless on its own — a version is uploaded, not
+   deployed, and no traffic reaches it.
+2. Adding a secret or a plain-text variable **in the Cloudflare dashboard
+   promotes the most recently uploaded version to production.** It has to
+   create a new version to carry the new binding, and it builds that version
+   from the latest upload — which was a feature branch, not `master`.
 
-**Fix:** push `master`. Then, in Workers Builds settings, either turn off the
-non-production-branch trigger or point it at a separate Worker. Until that is
-done, **any** branch push silently replaces production.
+So setting `CLERK_SECRET_KEY` and `CLERK_PUBLISHABLE_KEY` in the dashboard on
+2026-08-02 at 00:43 and 00:44 shipped `claude/frontend-radar` to production: the
+new Astro frontend on top of a pre-Clerk backend. `GET /api/catalogue` had no
+`clerk` field at all, so ClerkJS never initialised and sign-in silently did
+nothing. Every plausible theory — wrong keys, wrong Clerk domain, `azp`
+mismatch — was wrong. The Clerk code had never been deployed.
+
+Meanwhile `origin/master` sat six commits behind local `master`, so nothing
+looked amiss in the repo either.
+
+**Fix:** push `master`, which deploys the intended code and supersedes the
+promoted preview.
+
+**Rule:** set secrets with `npx wrangler secret put`, not the dashboard. It
+attaches the secret to the current deployment instead of promoting whatever
+version happened to be uploaded last. If you do use the dashboard, push `master`
+straight afterwards and check what is actually live.
 
 **How to tell in ten seconds**, before theorising about anything else:
 ```bash
