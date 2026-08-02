@@ -7,11 +7,28 @@ owner: backend
 
 ## How Radar deploys
 
-**Push to `master` deploys production. Nothing else does.**
+**Push to `master` deploys production. So does a push to any other branch — and
+that is a trap, not a feature.**
 
-Cloudflare Workers Builds is connected to `hackthe-world/radar`, watching
-`master`. On push it installs dependencies and runs `npx wrangler deploy` from
-the repo root.
+Cloudflare Workers Builds is connected to `hackthe-world/radar`. It has two
+triggers:
+
+| Trigger | Branches | Deploys to |
+|---|---|---|
+| Deploy default branch | `master` | production Worker |
+| **Deploy non-production branches** | `*` (everything else) | **the same production Worker** |
+
+The second one is on. On 2026-08-02 it meant production was running
+`claude/frontend-radar` while `master` sat six commits behind, and every
+sign-in failed because the Clerk backend had never actually been deployed.
+See `GOTCHAS.md`.
+
+Until that trigger is turned off or pointed at a separate Worker, treat every
+branch push as a production deploy.
+
+Nobody runs `wrangler deploy` by hand against production. If you find yourself
+about to, stop — the deployed state must be explainable from git, and a manual
+deploy makes that false.
 
 Nobody runs `wrangler deploy` by hand against production. If you find yourself
 about to, stop — the deployed state must be explainable from git, and a manual
@@ -31,6 +48,15 @@ deploy makes that false.
 
 ## The path a change takes
 
+**While Radar is in prototyping: work lands directly on `master`.** The owner
+decided this on 2026-08-01 — there is no production traffic to protect yet, and
+a review gate between an agent and a site with no users costs more than it
+saves. Agents commit to `master` and push.
+
+The moment Radar has real users, restore the gate below and turn off the
+non-production-branch deploy trigger in the same change. They are the same
+decision: one says who may release, the other decides what a release *is*.
+
 ```
 claude/<task>  →  PR into beta  →  reviewer agent  →  merge to beta
                                                           │
@@ -42,9 +68,6 @@ claude/<task>  →  PR into beta  →  reviewer agent  →  merge to beta
                                                           │
                                           master deploys production
 ```
-
-Agents never push to `beta` or `master`. Only the human owner merges into
-`master`, because that merge *is* the production release.
 
 ## The deploy gate
 
@@ -148,12 +171,27 @@ session token returns a clean 500. That is the intended failure mode, not a bug.
 
 ## Verifying a deploy
 
+Run this from outside the browser you normally use. A browser that holds a
+Cloudflare Access session sees a working site when nobody else can.
+
 ```bash
+# 1. Is the code you are reading the code that is running?
+git rev-parse HEAD origin/master
+
+# 2. Is anything in front of the Worker? Any output here means the public
+#    cannot reach the site — see GOTCHAS.md.
+curl -sI https://radar.hackthe.world/api/health | grep -i cf-access-domain
+
+# 3. Does it answer with JSON, not an HTML login page?
 curl -s https://radar.hackthe.world/api/health
 curl -s https://radar.hackthe.world/api/catalogue | head -c 400
 curl -s -X POST https://radar.hackthe.world/api/scan \
   -H 'content-type: application/json' -d '{"url":"example.com"}'
 ```
 
-Health first. If `database` is `unreachable`, the migration or the binding is the
-problem, and no amount of reading the scanner will tell you that.
+**Assert on the body, never on the status code alone.** Cloudflare Access
+returns its sign-in page with HTTP 200, so a check that only looks for `200`
+passes while the product is completely unreachable.
+
+If `database` is `unreachable`, the migration or the binding is the problem, and
+no amount of reading the scanner will tell you that.

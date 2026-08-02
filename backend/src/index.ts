@@ -14,6 +14,7 @@ import { logApiError, type LogContext } from './lib/log.js';
 import { toApiError } from './lib/errors.js';
 import { Router, type RequestContext } from './router.js';
 import { getMe } from './routes/account.js';
+import { postAuthChallenge } from './routes/challenge.js';
 import { getCatalogue, getHealth } from './routes/meta.js';
 import { plusStatus, reservePlus } from './routes/reservations.js';
 import { claimScans, getScan, postScan } from './routes/scan.js';
@@ -25,6 +26,7 @@ export const router = new Router()
   .post('/api/scan', postScan)
   .get('/api/scan/:id', getScan)
   .post('/api/scans/claim', claimScans)
+  .post('/api/auth/challenge', postAuthChallenge)
   .get('/api/me', getMe)
   .get('/api/sites', listSites)
   .post('/api/sites', createSite)
@@ -32,8 +34,14 @@ export const router = new Router()
   .post('/api/plus/reserve', reservePlus)
   .get('/api/plus/status', plusStatus);
 
-/** Endpoints that must work without a session lookup. */
-const PUBLIC_ROUTES = new Set(['/api/health', '/api/catalogue']);
+/**
+ * Endpoints that must work without a session lookup.
+ *
+ * `/api/auth/challenge` runs *before* sign-in by definition, so resolving an
+ * actor for it would be pointless — and would make a Clerk outage break the
+ * bot gate as well as sign-in.
+ */
+const PUBLIC_ROUTES = new Set(['/api/health', '/api/catalogue', '/api/auth/challenge']);
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {

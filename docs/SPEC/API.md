@@ -199,6 +199,30 @@ Call this right after Clerk reports a sign-in, with the scan ids the browser
 ran while signed out. Only unowned scans are claimable, so `claimed` may be
 lower than `requested` — that is not an error.
 
+### POST /api/auth/challenge
+
+Verify a Turnstile token before opening Clerk's sign-in or sign-up UI. No
+session required — this runs before there is one.
+
+```jsonc
+// request
+{ "turnstileToken": "0.abc…" }
+// response
+{ "passed": true }
+```
+
+`403 turnstile_failed` when enforcement is on and the token is missing or
+rejected. Returns `{ "passed": true }` without checking anything while
+`REQUIRE_TURNSTILE` is `"false"`, so the frontend gate degrades to a no-op
+instead of locking sign-in out.
+
+**What this covers.** Radar's own account-creation UI, which is the path real
+users take. It does **not** cover Clerk's hosted pages — a bot that talks to
+Clerk's Frontend API directly never reaches this Worker. The control for that
+surface is Clerk's built-in bot protection, enabled in the Clerk dashboard. Both
+are wanted; neither replaces the other. See
+`docs/DECISIONS/0008-turnstile-on-every-unauthenticated-surface.md`.
+
 ---
 
 ## Account
@@ -311,6 +335,7 @@ there is only one copy of the numbers.
 {
   "engineVersion": "1.0.0",
   "clerk": { "publishableKey": "pk_test_…" },
+  "turnstile": { "siteKey": "0x4AAA…", "required": true },
   "scoring": {
     "baseMax": 100, "bonusMax": 5, "max": 105,
     "checks": [{ "id": "https_enabled", "points": 5 }, …],
@@ -323,3 +348,13 @@ there is only one copy of the numbers.
 
 `clerk.publishableKey` is `null` until Clerk is configured. It is public
 configuration, not a secret; the frontend uses it to initialize ClerkJS.
+
+`turnstile.siteKey` is the same kind of value — public, and `null` until
+`TURNSTILE_SITE_KEY` is set. Render no widget when it is `null`.
+`turnstile.required` mirrors `REQUIRE_TURNSTILE`: when it is `true`, a request
+without a token is rejected, so the submit button should refuse to fire until
+the widget has produced one. When it is `false`, send the token if you have it
+and submit anyway if you do not.
+
+Both fields exist so the frontend never keeps a second copy of a key that can
+be rotated in the Cloudflare dashboard.

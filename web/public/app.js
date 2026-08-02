@@ -16,6 +16,17 @@ const categoryNames = {
 let cataloguePromise;
 let clerkPromise;
 let clerkObserved = false;
+let turnstilePromise;
+
+/**
+ * Turnstile widgets currently on the page.
+ *
+ * Every route render replaces `main.innerHTML`, which throws the widget iframes
+ * away without telling Turnstile. Tracking the handles lets the next render
+ * dispose of them explicitly, so Turnstile is not left holding references to
+ * elements that no longer exist.
+ */
+const liveTurnstileWidgets = new Set();
 
 export function normalizeTarget(value) {
   const trimmed = value.trim();
@@ -113,6 +124,110 @@ async function initClerk() {
   return clerkPromise;
 }
 
+// --- Turnstile -------------------------------------------------------------
+
+async function turnstileConfig() {
+  const catalogue = await getCatalogue();
+  return catalogue.turnstile || { siteKey: null, required: false };
+}
+
+/**
+ * Load Turnstile's api.js once, in explicit-render mode.
+ *
+ * Deliberately not routed through `loadScript`: that helper sets
+ * `crossorigin="anonymous"`, which turns a missing CORS header on Cloudflare's
+ * side into a hard load failure for a script that does not need CORS at all.
+ */
+function loadTurnstileScript() {
+  turnstilePromise ||= new Promise((resolve, reject) => {
+    if (window.turnstile) return resolve(window.turnstile);
+    const script = document.createElement("script");
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    script.async = true;
+    script.defer = true;
+    script.addEventListener("load", () => {
+      if (window.turnstile) resolve(window.turnstile);
+      else reject(new Error("Radar could not load the verification challenge."));
+    }, { once: true });
+    script.addEventListener("error", () => reject(new Error("Radar could not load the verification challenge.")), { once: true });
+    document.head.appendChild(script);
+  });
+  return turnstilePromise;
+}
+
+function disposeTurnstileWidgets() {
+  for (const handle of liveTurnstileWidgets) handle.remove();
+  liveTurnstileWidgets.clear();
+}
+
+/**
+ * Render a Turnstile widget into `slot` and return a handle exposing its token.
+ *
+ * Returns null when no site key is configured, so every caller degrades to the
+ * pre-Turnstile behaviour rather than blocking on a widget that will never
+ * appear. `onChange` fires whenever the token becomes available or is lost, so
+ * a submit button can track it.
+ */
+async function mountTurnstile(slot, action, onChange = () => {}) {
+  if (!slot) return null;
+  let config;
+  try {
+    config = await turnstileConfig();
+  } catch (error) {
+    console.warn("Radar could not read the verification settings.", error);
+    return null;
+  }
+  if (!config.siteKey) return null;
+  if (!slot.isConnected) return null;
+
+  let turnstile;
+  try {
+    turnstile = await loadTurnstileScript();
+  } catch (error) {
+    // A blocked or unreachable challenge script must not hide the form. When
+    // enforcement is on the server rejects the request and says why; when it is
+    // off nothing is lost.
+    console.warn(error);
+    return null;
+  }
+  if (!slot.isConnected) return null;
+
+  const state = { token: null, id: null, required: config.required === true };
+  state.id = turnstile.render(slot, {
+    sitekey: config.siteKey,
+    action,
+    theme: "dark",
+    callback: (token) => { state.token = token; onChange(token); },
+    "expired-callback": () => { state.token = null; onChange(null); },
+    "timeout-callback": () => { state.token = null; onChange(null); },
+    "error-callback": () => { state.token = null; onChange(null); },
+  });
+
+  const handle = {
+    get token() { return state.token; },
+    get required() { return state.required; },
+    reset() {
+      state.token = null;
+      try { turnstile.reset(state.id); } catch (error) { console.warn("Radar could not reset the verification challenge.", error); }
+      onChange(null);
+    },
+    remove() {
+      liveTurnstileWidgets.delete(handle);
+      try { turnstile.remove(state.id); } catch { /* the container is already gone */ }
+    },
+  };
+  liveTurnstileWidgets.add(handle);
+  onChange(state.token);
+  return handle;
+}
+
+/** The token to send, or `false` when one is required and not yet available. */
+function turnstileTokenFor(handle) {
+  if (handle === null) return null;
+  if (handle.token) return handle.token;
+  return handle.required ? false : null;
+}
+
 function navigate(path) {
   history.pushState({}, "", path);
   renderRoute();
@@ -139,6 +254,7 @@ function scanForm(id, compact = false) {
         <label for="${id}-url">radar@HackTheWorld:~$&nbsp; <span>scan</span></label>
         <input id="${id}-url" name="url" type="text" inputmode="url" autocomplete="url" maxlength="255" placeholder="${escapeHtml(homeContent.hero.placeholder)}" aria-describedby="${id}-message" required />
       </div>
+      <div class="turnstile-slot" id="${id}-turnstile"></div>
       <button class="button" type="submit"><span data-cms="home.json#${buttonPath}">${escapeHtml(buttonLabel)}</span> <span aria-hidden="true">→</span></button>
       <p class="form-message" id="${id}-message" aria-live="polite"></p>
     </form>`;
@@ -147,27 +263,39 @@ function scanForm(id, compact = false) {
 function bindScanForm(id) {
   const form = document.querySelector(`#${id}`);
   if (!form) return;
+
+  let turnstile = null;
+  mountTurnstile(form.querySelector(".turnstile-slot"), "scan").then((handle) => { turnstile = handle; });
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = form.querySelector("button");
     const message = form.querySelector(".form-message");
     const target = normalizeTarget(new FormData(form).get("url") || "");
     if (!target) {
+      message.dataset.kind = "error";
       message.textContent = "Enter a domain or website URL.";
       form.querySelector("input").focus();
+      return;
+    }
+
+    const turnstileToken = turnstileTokenFor(turnstile);
+    if (turnstileToken === false) {
+      message.dataset.kind = "error";
+      message.textContent = "Complete the verification challenge above, then scan.";
       return;
     }
 
     button.disabled = true;
     button.textContent = "Scanning…";
     message.dataset.kind = "success";
-    message.textContent = "Reading the website's publicly visible configuration. This can take up to 12 seconds.";
+    message.textContent = "Reading what the website tells anyone who asks. This can take up to 12 seconds.";
 
     try {
       const result = await api("/api/scan", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url: target }),
+        body: JSON.stringify(turnstileToken ? { url: target, turnstileToken } : { url: target }),
       });
       rememberGuestScan(result.report.id);
       navigate(`/scan/${encodeURIComponent(result.report.id)}`);
@@ -180,6 +308,9 @@ function bindScanForm(id) {
       }
     } finally {
       button.disabled = false;
+      // Turnstile tokens are single-use; siteverify consumed this one whether
+      // the scan succeeded or not, so a retry needs a fresh challenge.
+      turnstile?.reset();
       const buttonPath = id === "closing-scan" ? "closing.scanButton" : "hero.scanButton";
       const buttonLabel = id === "closing-scan" ? homeContent.closing.scanButton : homeContent.hero.scanButton;
       button.innerHTML = `<span data-cms="home.json#${buttonPath}">${escapeHtml(buttonLabel)}</span> <span aria-hidden="true">→</span>`;
@@ -232,7 +363,9 @@ function homePage() {
     <section class="hero" id="scan">
       <div>
         <h1><span data-cms="home.json#hero.firstLine">${escapeHtml(homeContent.hero.firstLine)}</span> <em data-cms="home.json#hero.firstAccent">${escapeHtml(homeContent.hero.firstAccent)}</em> <span data-cms="home.json#hero.secondLine">${escapeHtml(homeContent.hero.secondLine)}</span> <span class="hero-accent" data-cms="home.json#hero.secondAccent">${escapeHtml(homeContent.hero.secondAccent)}</span></h1>
-        <p class="hero-subhead"><span data-cms="home.json#hero.bodyFirstLine">${escapeHtml(homeContent.hero.bodyFirstLine)}</span><br /><span data-cms="home.json#hero.bodySecondLine">${escapeHtml(homeContent.hero.bodySecondLine)}</span></p>
+        <!-- One flowing paragraph, not two <br>-separated lines: a hard break
+             lands mid-clause at every width except the one it was authored for. -->
+        <p class="hero-subhead"><span data-cms="home.json#hero.bodyFirstLine">${escapeHtml(homeContent.hero.bodyFirstLine)}</span> <span data-cms="home.json#hero.bodySecondLine">${escapeHtml(homeContent.hero.bodySecondLine)}</span></p>
         ${scanForm("hero-scan")}
         <div class="proof-row" aria-label="Scan benefits">
           <span class="proof-pill"><i class="proof-icon proof-user" aria-hidden="true"></i><span data-cms="home.json#hero.proofNoSignIn">${escapeHtml(homeContent.hero.proofNoSignIn)}</span></span>
@@ -453,7 +586,7 @@ async function accountPage() {
   try {
     const account = await api("/api/me");
     if (!account.authenticated) {
-      main.innerHTML = `<section class="page-shell"><div class="container"><div class="empty-panel"><p class="section-kicker">Radar account</p><h1>Sign in to save websites and keep recent scans.</h1><p>Guest scanning stays available without an account.</p><button class="button" id="clerk-sign-in" type="button">Sign in</button><p class="form-message" id="auth-message" aria-live="polite"></p></div></div></section>`;
+      main.innerHTML = `<section class="page-shell"><div class="container"><div class="empty-panel"><p class="section-kicker">Radar account</p><h1>Keep your scans and save the sites you ship.</h1><p>Scanning works without an account. An account keeps the history, raises the daily limit to 10, and makes report links last 48 hours.</p><div class="turnstile-slot" id="auth-turnstile"></div><button class="button" id="clerk-sign-in" type="button">Sign in or create an account</button><p class="form-message" id="auth-message" aria-live="polite"></p></div></div></section>`;
       bindClerkButton();
       return;
     }
@@ -488,14 +621,42 @@ function renderAccount(account) {
 }
 
 function bindClerkButton() {
-  document.querySelector("#clerk-sign-in")?.addEventListener("click", async () => {
+  const signIn = document.querySelector("#clerk-sign-in");
+  let turnstile = null;
+  mountTurnstile(document.querySelector("#auth-turnstile"), "sign-in").then((handle) => { turnstile = handle; });
+
+  signIn?.addEventListener("click", async () => {
     const message = document.querySelector("#auth-message");
+    const setMessage = (text, kind = "error") => {
+      if (!message) return;
+      message.dataset.kind = kind;
+      message.textContent = text;
+    };
+
+    const turnstileToken = turnstileTokenFor(turnstile);
+    if (turnstileToken === false) {
+      setMessage("Complete the verification challenge above, then continue.");
+      return;
+    }
+
+    signIn.disabled = true;
     try {
+      // Verified server-side before Clerk's UI opens. This gates Radar's own
+      // account-creation path; Clerk's hosted pages are covered by Clerk's
+      // built-in bot protection, not by this. See backend/src/routes/challenge.ts.
+      await api("/api/auth/challenge", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(turnstileToken ? { turnstileToken } : {}),
+      });
       const clerk = await initClerk();
       if (clerk?.openSignIn) return clerk.openSignIn();
-      if (message) message.textContent = "Sign-in is not configured in this environment yet.";
+      setMessage("Sign-in is not configured in this environment yet.");
     } catch (error) {
-      if (message) message.textContent = error.message;
+      setMessage(error.message);
+      turnstile?.reset();
+    } finally {
+      signIn.disabled = false;
     }
   });
   document.querySelector("#clerk-sign-out")?.addEventListener("click", async () => {
@@ -521,11 +682,14 @@ async function plusPage() {
         <div class="field field-full"><label for="plus-use">How would you use Radar? <span class="section-kicker">Optional</span></label><textarea id="plus-use" name="intendedUse" maxlength="1000"></textarea></div>
         <div class="field field-full"><label for="plus-feature">Which Plus feature matters most? <span class="section-kicker">Optional</span></label><input id="plus-feature" name="mostWantedFeature" maxlength="200" /></div>
       </div>
+      <div class="turnstile-slot" id="plus-turnstile"></div>
       <div class="form-actions"><button class="button" type="submit">Reserve early access</button><p class="form-message" id="plus-message" aria-live="polite"></p></div>
     </form>
   </div></div></section>`;
   loadPlusStatus();
-  document.querySelector("#plus-form").addEventListener("submit", reservePlus);
+  const form = document.querySelector("#plus-form");
+  mountTurnstile(form.querySelector(".turnstile-slot"), "plus-reserve").then((handle) => { form.__turnstile = handle; });
+  form.addEventListener("submit", reservePlus);
 }
 
 async function loadPlusStatus() {
@@ -544,8 +708,18 @@ async function reservePlus(event) {
   const message = form.querySelector(".form-message");
   const button = form.querySelector("button");
   if (!form.reportValidity()) return;
+
+  const turnstile = form.__turnstile ?? null;
+  const turnstileToken = turnstileTokenFor(turnstile);
+  if (turnstileToken === false) {
+    message.dataset.kind = "error";
+    message.textContent = "Complete the verification challenge above, then reserve.";
+    return;
+  }
+
   const data = Object.fromEntries(new FormData(form));
   Object.keys(data).forEach((key) => { if (!data[key]) delete data[key]; });
+  if (turnstileToken) data.turnstileToken = turnstileToken;
   button.disabled = true;
   message.textContent = "";
   try {
@@ -556,7 +730,10 @@ async function reservePlus(event) {
   } catch (error) {
     message.dataset.kind = "error";
     message.textContent = error.message;
-  } finally { button.disabled = false; }
+  } finally {
+    button.disabled = false;
+    turnstile?.reset();
+  }
 }
 
 function notFoundPage() {
@@ -567,6 +744,9 @@ function notFoundPage() {
 
 async function renderRoute() {
   if (!main) return;
+  // Every page below replaces main.innerHTML, which destroys widget containers
+  // without Turnstile knowing. Dispose first so it is not left holding them.
+  disposeTurnstileWidgets();
   const route = routeFor(location.pathname);
   if (route.name === "home") homePage();
   else if (route.name === "scan") await reportPage(route.id);

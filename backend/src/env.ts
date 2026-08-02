@@ -31,6 +31,13 @@ export interface Env {
   REQUIRE_TURNSTILE: string;
   /** Clerk publishable key (`pk_...`). Not secret — the frontend ships it. */
   CLERK_PUBLISHABLE_KEY?: string;
+  /**
+   * Turnstile site key (`0x...`). Public by design — it identifies the widget in
+   * the browser. Served by GET /api/catalogue so the frontend has exactly one
+   * place to read it from. Without it the frontend renders no widget, which is
+   * why REQUIRE_TURNSTILE must not be "true" while this is unset.
+   */
+  TURNSTILE_SITE_KEY?: string;
 
   // --- Secrets (never in wrangler.toml, never logged) ---------------------
   /** Clerk Backend API key (`sk_...`). Required for sign-in. */
