@@ -1,0 +1,13 @@
+---
+import homeContent from "../../../content/home.json";
+---
+
+<header class="site-header">
+  <a class="brand" href="/" data-link aria-label="Radar home">RADAR<span aria-hidden="true">°</span></a>
+  <nav aria-label="Main navigation">
+    <a href="/#how-it-works" data-cms="home.json#navigation.howItWorks">{homeContent.navigation.howItWorks}</a>
+    <a href="/#checks" data-cms="home.json#navigation.checks">{homeContent.navigation.checks}</a>
+    <a href="/#plans" data-cms="home.json#navigation.pricing">{homeContent.navigation.pricing}</a>
+  </nav>
+  <a class="button button-outline header-cta" href="/#scan"><span data-cms="home.json#navigation.scanNow">{homeContent.navigation.scanNow}</span> <span aria-hidden="true">→</span></a>
+</header>
