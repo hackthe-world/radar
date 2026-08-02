@@ -2,6 +2,7 @@
  * Non-product endpoints: health and the public scan-checks catalogue.
  */
 
+import { turnstileRequired } from '../env.js';
 import { json } from '../lib/http.js';
 import { capabilitiesFor, PLANS } from '../plans.js';
 import type { RequestContext } from '../router.js';
@@ -41,6 +42,13 @@ export async function getCatalogue(context: RequestContext): Promise<Response> {
   return json({
     engineVersion: ENGINE_VERSION,
     clerk: { publishableKey: context.env.CLERK_PUBLISHABLE_KEY || null },
+    // Public configuration, not secrets. `required` tells the frontend whether a
+    // missing token will actually be rejected, so it can render the widget as
+    // blocking or advisory without a second copy of the REQUIRE_TURNSTILE flag.
+    turnstile: {
+      siteKey: context.env.TURNSTILE_SITE_KEY || null,
+      required: turnstileRequired(context.env),
+    },
     scoring: {
       baseMax: BASE_MAX,
       bonusMax: BONUS_MAX,

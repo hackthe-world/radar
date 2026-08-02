@@ -22,6 +22,51 @@ nobody has stepped on yet).
 
 ---
 
+## [2026-08-02] critical: production served a branch nobody had merged
+**Cause:** Cloudflare Workers Builds has **two** triggers, and only one of them
+is the one everybody thinks about. "Deploy default branch" watches `master`;
+**"Deploy non-production branches" watches `*`** and deploys to the *same
+production Worker*. So the last push to any branch wins.
+
+`origin/master` was six commits behind local `master` and the live Worker was
+running `origin/claude/frontend-radar` — a pre-Clerk backend with a newer
+frontend. `GET /api/catalogue` had no `clerk` field at all, so ClerkJS never
+initialised and every sign-in silently did nothing. The obvious hypotheses
+(wrong keys, wrong domain, `azp` mismatch) were all wrong: the Clerk code had
+simply never been deployed.
+
+**Fix:** push `master`. Then, in Workers Builds settings, either turn off the
+non-production-branch trigger or point it at a separate Worker. Until that is
+done, **any** branch push silently replaces production.
+
+**How to tell in ten seconds**, before theorising about anything else:
+```bash
+git rev-parse HEAD origin/master     # do these match?
+curl -s https://radar.hackthe.world/api/catalogue | head -c 200
+```
+If the deployed response is missing a field that exists in the code you are
+reading, stop debugging the feature and go and look at what is deployed.
+
+## [2026-08-02] critical: the whole public site sat behind Cloudflare Access
+**Cause:** a Zero Trust Access application named "HackTheWorld RADAR" covered
+`radar.hackthe.world`. Every request — the homepage *and* `/api/*` — returned a
+Cloudflare Access sign-in page with HTTP 200, to everybody except accounts in
+the Access policy.
+
+It is invisible from a browser that already holds an Access session, which is
+every browser the owner uses. It shows up instantly from anything else:
+
+```bash
+curl -sI https://radar.hackthe.world/api/health | grep -i cf-access-domain
+```
+
+**Fix:** remove or bypass the Access application for the public paths. Keep it
+only if the site is meant to be private.
+
+**Note:** the API returning HTTP 200 with an HTML sign-in body is what makes this
+nasty — a health check that only asserts `200` passes happily while the product
+is unreachable. Assert on the body, not the status.
+
 ## [2026-08-01] medium: Radar cannot scan its own hostname
 **Cause:** a Worker fetching a URL on its own route loops back into itself.
 Cloudflare terminates it and returns **HTTP 522 with a `text/plain` body**, so

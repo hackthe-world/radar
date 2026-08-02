@@ -42,8 +42,14 @@ updating this file and `DEPLOYMENT.md` is how a deploy fails at 2am.
 |---|---|---|---|
 | `ENVIRONMENT` | Tags logs | `production` | `beta` |
 | `PUBLIC_BASE_URL` | Report links, Clerk's `azp` check, and the host `SELF` routing matches on | `https://radar.hackthe.world` | the beta workers.dev URL |
-| `REQUIRE_TURNSTILE` | `"true"` enforces Turnstile on guest scans | `"false"` | `"false"` |
+| `REQUIRE_TURNSTILE` | `"true"` enforces Turnstile on guest scans, Plus reservations, and the sign-in gate | `"false"` | `"false"` |
 | `CLERK_PUBLISHABLE_KEY` | Clerk key the frontend ships (`pk_…`). Not secret. | Cloudflare dashboard | same |
+| `TURNSTILE_SITE_KEY` | Turnstile widget key (`0x…`). Public — the browser needs it. Served by `GET /api/catalogue`. | Cloudflare dashboard → Turnstile | same widget or its own |
+
+**`TURNSTILE_SITE_KEY` and `REQUIRE_TURNSTILE` move together.** Enforcement on
+with no site key means the Worker rejects every guest scan for a missing token
+while the frontend, having no key, renders no widget that could produce one.
+Set the site key first, confirm the widget renders, then flip enforcement.
 
 `PUBLIC_BASE_URL` is load-bearing in three places, not just cosmetic: report
 links, the `azp` claim Radar accepts from Clerk, and deciding which host is
@@ -85,6 +91,8 @@ Radar fails closed on missing configuration. None of these degrade silently.
 | `CLERK_SECRET_KEY` while `CLERK_JWT_KEY` is set | Verification still works; new accounts have no cached email or name until the secret is restored. |
 | `CLERK_JWT_KEY` | Nothing breaks. Verification falls back to fetching JWKS from Clerk once per isolate. |
 | `TURNSTILE_SECRET_KEY` while `REQUIRE_TURNSTILE="true"` | Guest scans → 500. It refuses rather than skipping the check — an abuse control that fails open is worse than none. |
+| `TURNSTILE_SITE_KEY` while `REQUIRE_TURNSTILE="true"` | Every guest scan, Plus reservation and sign-in → 403 `turnstile_failed`, with no widget on screen to solve. This is the one combination that locks the product out; see `docs/DECISIONS/0008`. |
+| `TURNSTILE_SITE_KEY` while `REQUIRE_TURNSTILE="false"` | No widget renders, nothing is enforced. This is the safe default and the current state. |
 | `QUOTA_BYPASS_TOKEN` | The bypass is inert. Deleting this secret is how you turn the bypass off. |
 | `SELF` | Scanning `radar.hackthe.world` reports a 522 error page instead of the real site. Every other target is fine. |
 | `DB` unreachable | `/api/health` → 503. |
@@ -107,5 +115,7 @@ Sign-in needs a Clerk development instance. Copy `.dev.vars.example` so
 - [x] Set `CLERK_SECRET_KEY` and the `CLERK_PUBLISHABLE_KEY` var; intentionally omit optional `CLERK_JWT_KEY`
 - [x] Set `QUOTA_BYPASS_TOKEN` (temporary)
 - [x] Create the Turnstile widget and set `TURNSTILE_SECRET_KEY`
-- [ ] Render Turnstile in the frontend, submit its token, then flip `REQUIRE_TURNSTILE` to `"true"`
+- [x] Render Turnstile in the frontend and submit its token — scan forms, Plus reservation, sign-in gate
+- [ ] Set `TURNSTILE_SITE_KEY` to that widget's site key, confirm the widget renders, then flip `REQUIRE_TURNSTILE` to `"true"`
+- [ ] Turn on Clerk's own bot protection (Clerk dashboard → User & Authentication → Attack protection). Radar cannot gate Clerk's hosted sign-up; only Clerk can. See `docs/DECISIONS/0008`.
 - [ ] Create `radar-db-beta` and fill in its id

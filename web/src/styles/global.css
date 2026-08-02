@@ -15,6 +15,15 @@
   --radius: 16px;
   --mono: "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --sans: Inter, "Segoe UI", Arial, sans-serif;
+
+  /*
+   * The hero has to fit the fold on a laptop, and laptops are short before they
+   * are narrow. Every size in the hero is therefore clamped against BOTH axes:
+   * `min(Xvw, Yvh)` shrinks the type when the window is short, not only when it
+   * is narrow. Sizing on vw alone is what made the hero overflow — a 1100x560
+   * window is "wide" by vw and has no vertical room at all.
+   */
+  --header-h: clamp(58px, 9vh, 86px);
 }
 
 * { box-sizing: border-box; }
@@ -50,12 +59,18 @@ button, a { -webkit-tap-highlight-color: transparent; }
   position: sticky;
   top: 0;
   z-index: 20;
-  min-height: 118px;
+  /*
+   * `height`, not `min-height`: the hero sizes itself with
+   * `calc(100svh - var(--header-h))`, and that arithmetic is only exact if the
+   * header is exactly that tall. With min-height, the 1px bottom border pushed
+   * the hero one pixel past the fold on every screen.
+   */
+  height: var(--header-h);
   display: grid;
   grid-template-columns: 1fr auto auto;
   align-items: center;
-  gap: 52px;
-  padding: 23px 47px 13px 42px;
+  gap: clamp(20px, 3vw, 44px);
+  padding: 0 clamp(20px, 2.6vw, 40px);
   border-bottom: 1px solid #1b211d;
   background: rgba(5, 7, 6, .94);
   backdrop-filter: blur(18px);
@@ -64,7 +79,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .brand {
   width: max-content;
   text-decoration: none;
-  font-size: clamp(1.8rem, 3vw, 3rem);
+  font-size: clamp(1.35rem, min(2.1vw, 3.4vh), 1.9rem);
   font-weight: 900;
   letter-spacing: .04em;
 }
@@ -73,11 +88,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
 .site-header nav, .site-footer nav { display: flex; align-items: center; gap: clamp(18px, 3vw, 46px); }
 .site-header nav a, .site-footer nav a { color: #d7dad6; text-decoration: none; }
-.site-header nav { gap: 60px; }
-.site-header nav a { font-size: 1.21rem; }
+.site-header nav { gap: clamp(22px, 2.6vw, 40px); }
+.site-header nav a { font-size: clamp(.9rem, 1.05vw, 1.02rem); }
 .site-header nav a:hover, .site-footer nav a:hover { color: var(--acid); }
 .header-cta { justify-self: end; }
-.site-header .header-cta { min-width: 205px; min-height: 58px; font-size: 1.18rem; }
+.site-header .header-cta { min-width: 0; min-height: clamp(34px, 5.2vh, 46px); padding-inline: clamp(14px, 1.5vw, 22px); font-size: clamp(.88rem, 1vw, 1rem); }
 
 .button {
   min-height: 52px;
@@ -113,25 +128,24 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .section-lead { max-width: 700px; margin: 20px 0 0; color: var(--muted); font-size: 1.08rem; line-height: 1.75; }
 
 .hero {
-  min-height: calc(100vh - 118px);
+  min-height: calc(100svh - var(--header-h));
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(480px, 1fr);
+  grid-template-columns: minmax(0, 1.05fr) minmax(380px, .95fr);
   align-items: center;
-  gap: 52px;
-  width: min(1548px, calc(100% - 84px));
+  gap: clamp(28px, 3.4vw, 56px);
+  width: min(1420px, calc(100% - clamp(32px, 5vw, 80px)));
   margin-inline: auto;
-  padding: 26px 0 58px;
+  padding: clamp(16px, 3vh, 34px) 0 clamp(24px, 4.5vh, 52px);
 }
 
-.hero h1 { margin: 0; max-width: 800px; font-size: clamp(3.2rem, 4.4vw, 4.6rem); line-height: 1.12; letter-spacing: -.055em; }
+.hero h1 { margin: 0; max-width: 15ch; font-size: clamp(2.15rem, min(3.55vw, 6.2vh), 3.9rem); line-height: 1.08; letter-spacing: -.05em; }
 .hero h1 em { display: block; color: var(--acid); font-style: normal; }
 .hero h1 .hero-accent { color: var(--acid); }
-.hero > div:first-child { transform: translateY(28px); }
-.hero h1::after { content: ""; display: block; width: 548px; max-width: 100%; height: 4px; margin-top: 6px; background: var(--acid); }
-.hero-subhead { max-width: 740px; margin: 26px 0 40px; color: #d0d3cf; font-size: clamp(1.06rem, 1.65vw, 1.45rem); line-height: 1.65; }
+.hero h1::after { content: ""; display: block; width: 11ch; max-width: 100%; height: 4px; margin-top: clamp(6px, 1vh, 10px); background: var(--acid); }
+.hero-subhead { max-width: 46ch; margin: clamp(14px, 2.4vh, 24px) 0 clamp(18px, 3vh, 32px); color: #d0d3cf; font-size: clamp(.94rem, min(1.18vw, 2.05vh), 1.2rem); line-height: 1.6; }
 .hero-subhead strong { color: var(--text); font-weight: 750; }
-.hero .scan-form { grid-template-columns: 1fr; gap: 22px; }
-.hero .scan-form .button { width: min(314px, 100%); min-height: 68px; justify-self: center; font-size: 1.4rem; }
+.hero .scan-form { grid-template-columns: 1fr; gap: clamp(10px, 1.6vh, 16px); }
+.hero .scan-form .button { width: 100%; min-height: clamp(46px, 6.4vh, 60px); font-size: clamp(1rem, min(1.2vw, 2.1vh), 1.2rem); }
 .hero .form-message:empty { display: none; }
 
 .scan-form { display: grid; grid-template-columns: 1fr auto; gap: 12px; }
@@ -140,12 +154,13 @@ button, a { -webkit-tap-highlight-color: transparent; }
   display: flex;
   align-items: center;
   min-width: 0;
-  min-height: 84px;
-  padding: 0 18px;
+  min-height: clamp(50px, 7vh, 66px);
+  padding: 0 16px;
   border: 1px solid #628000;
   border-radius: 9px;
   background: #070a08;
   font-family: var(--mono);
+  font-size: clamp(.85rem, min(1vw, 1.8vh), 1rem);
   box-shadow: inset 0 0 24px rgba(184,255,0,.025);
 }
 .terminal-input label { flex: none; color: var(--acid); white-space: nowrap; }
@@ -164,38 +179,48 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .form-message { grid-column: 1 / -1; min-height: 1.3em; margin: 0; color: #ff9b9b; font-size: .93rem; }
 .form-message[data-kind="success"] { color: var(--acid); }
 
-.proof-row { width: 100%; display: grid; grid-template-columns: 1.2fr .95fr 1fr; gap: 7px; margin-top: 20px; }
-.proof-pill { min-height: 74px; display: inline-flex; align-items: center; justify-content: center; gap: 14px; padding: 11px 8px; border: 1px solid #3a3431; border-radius: 999px; color: #d4d7d3; font-size: 1.16rem; white-space: nowrap; }
-.proof-icon { flex: none; width: 42px; height: 42px; background: var(--text); mask: no-repeat center / contain; -webkit-mask: no-repeat center / contain; }
+/*
+ * Turnstile renders an iframe of its own size. The slot only reserves space so
+ * the layout does not jump when the widget appears, and collapses to nothing
+ * when no site key is configured.
+ */
+.turnstile-slot { grid-column: 1 / -1; display: grid; justify-items: start; }
+.turnstile-slot:empty { display: none; }
+.hero .turnstile-slot, .closing .turnstile-slot { justify-items: center; }
+.turnstile-slot iframe { color-scheme: dark; }
+
+.proof-row { width: 100%; display: grid; grid-template-columns: 1.2fr .95fr 1fr; gap: 7px; margin-top: clamp(12px, 2.2vh, 20px); }
+.proof-pill { min-height: clamp(40px, 5.6vh, 54px); display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 8px; border: 1px solid #3a3431; border-radius: 999px; color: #d4d7d3; font-size: clamp(.78rem, min(.95vw, 1.65vh), .96rem); white-space: nowrap; }
+.proof-icon { flex: none; width: clamp(17px, 2.6vh, 22px); height: clamp(17px, 2.6vh, 22px); background: var(--text); mask: no-repeat center / contain; -webkit-mask: no-repeat center / contain; }
 .proof-user { mask-image: url("/icons/user-round.svg"); -webkit-mask-image: url("/icons/user-round.svg"); }
 .proof-bolt { mask-image: url("/icons/zap.svg"); -webkit-mask-image: url("/icons/zap.svg"); }
 .proof-shield { mask-image: url("/icons/shield-check.svg"); -webkit-mask-image: url("/icons/shield-check.svg"); }
 
 .terminal-window { overflow: hidden; border: 1px solid #516900; border-radius: 16px; background: #060908; box-shadow: 0 28px 100px rgba(0,0,0,.45); }
-.terminal-bar { display: flex; align-items: center; justify-content: space-between; padding: 23px 24px; border-bottom: 1px solid #202720; font-family: var(--mono); }
-.window-dots { display: flex; gap: 11px; }
-.window-dots i { width: 20px; height: 20px; border-radius: 50%; background: #ff4d4d; }
+.terminal-bar { display: flex; align-items: center; justify-content: space-between; padding: clamp(11px, 1.9vh, 18px) 20px; border-bottom: 1px solid #202720; font-family: var(--mono); font-size: clamp(.8rem, 1.6vh, .95rem); }
+.window-dots { display: flex; gap: 8px; }
+.window-dots i { width: clamp(10px, 1.5vh, 14px); height: clamp(10px, 1.5vh, 14px); border-radius: 50%; background: #ff4d4d; }
 .window-dots i:nth-child(2) { background: #ffc400; }
 .window-dots i:nth-child(3) { background: #35c95a; }
-.terminal-body { padding: 24px 34px 22px; font: 1.1rem/1.45 var(--mono); }
+.terminal-body { padding: clamp(14px, 2.2vh, 22px) clamp(18px, 1.9vw, 28px) clamp(13px, 2vh, 20px); font: clamp(.78rem, min(.98vw, 1.7vh), .98rem)/1.4 var(--mono); }
 .command { margin: 0 0 4px; color: #c6cbc5; }
 .command span { color: var(--acid); }
 .command b { font-weight: 400; }
 .terminal-list { display: grid; gap: 0; }
-.terminal-check { display: grid; grid-template-columns: auto 1fr; gap: 26px; align-items: start; padding: 21px 0; border-bottom: 1px solid #202620; }
+.terminal-check { display: grid; grid-template-columns: auto 1fr; gap: clamp(12px, 1.4vw, 20px); align-items: start; padding: clamp(8px, 1.5vh, 16px) 0; border-bottom: 1px solid #202620; }
 .terminal-check:last-child { border-bottom: 0; }
 .terminal-check strong { display: block; font-weight: 400; }
-.terminal-check small { display: block; margin-top: 7px; color: var(--muted); }
+.terminal-check small { display: block; margin-top: clamp(2px, .5vh, 6px); color: var(--muted); font-size: .92em; }
 .terminal-check small em { color: var(--acid); font-style: normal; }
-.terminal-state { width: 34px; height: 34px; margin-top: 1px; background: var(--acid); mask: url("/icons/square-check-big.svg") no-repeat center / contain; -webkit-mask: url("/icons/square-check-big.svg") no-repeat center / contain; }
+.terminal-state { width: clamp(16px, 2.6vh, 24px); height: clamp(16px, 2.6vh, 24px); margin-top: 1px; background: var(--acid); mask: url("/icons/square-check-big.svg") no-repeat center / contain; -webkit-mask: url("/icons/square-check-big.svg") no-repeat center / contain; }
 .terminal-state-warn { background: var(--warn); mask-image: url("/icons/triangle-alert.svg"); -webkit-mask-image: url("/icons/triangle-alert.svg"); }
 .terminal-state-warn + span small em { color: var(--warn); }
 .status { min-width: 66px; padding: 6px 9px; border: 1px solid currentColor; border-radius: 5px; text-align: center; font-size: .72rem; font-weight: 900; letter-spacing: .08em; }
 .status-pass { color: var(--acid); }
 .status-warn { color: var(--warn); }
 .status-fail { color: var(--danger); }
-.terminal-score { display: flex; justify-content: space-between; gap: 18px; align-items: center; margin-top: 16px; padding-top: 16px; border-top: 1px solid #394039; color: #cbd0ca; }
-.grade { display: inline-grid; place-items: center; min-width: 48px; min-height: 48px; margin-left: 10px; border: 1px solid #475447; border-radius: 6px; color: var(--acid); font-size: 1.65rem; font-weight: 900; }
+.terminal-score { display: flex; justify-content: space-between; gap: 18px; align-items: center; margin-top: clamp(9px, 1.6vh, 16px); padding-top: clamp(9px, 1.6vh, 16px); border-top: 1px solid #394039; color: #cbd0ca; }
+.grade { display: inline-grid; place-items: center; min-width: clamp(30px, 4.4vh, 42px); min-height: clamp(30px, 4.4vh, 42px); margin-left: 10px; border: 1px solid #475447; border-radius: 6px; color: var(--acid); font-size: clamp(1.05rem, 2.4vh, 1.45rem); font-weight: 900; }
 
 .card-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 46px; }
 .card { padding: 26px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
@@ -254,7 +279,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .site-footer p { margin: 0; text-align: center; }
 .site-footer nav { justify-self: end; }
 
-.page-shell { min-height: calc(100vh - 90px); padding: 64px 0 112px; }
+.page-shell { min-height: calc(100svh - var(--header-h)); padding: clamp(36px, 6vh, 64px) 0 clamp(56px, 10vh, 112px); }
 .page-header { display: flex; justify-content: space-between; gap: 24px; align-items: end; margin-bottom: 36px; }
 .page-header h1 { margin: 8px 0 0; font-size: clamp(2.4rem, 6vw, 5.4rem); line-height: .95; letter-spacing: -.055em; }
 .page-header p { max-width: 620px; margin: 14px 0 0; color: var(--muted); line-height: 1.6; }
@@ -328,22 +353,34 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
 .toast { position: fixed; right: 20px; bottom: 20px; z-index: 40; max-width: min(420px, calc(100% - 40px)); padding: 15px 18px; border: 1px solid #566e14; border-radius: 9px; background: #0c100b; box-shadow: 0 18px 50px rgba(0,0,0,.45); }
 
-@media (max-width: 1050px) {
-  .site-header { grid-template-columns: 1fr auto; }
-  .site-header nav { display: none; }
-  .hero { grid-template-columns: minmax(0, 1fr); width: min(860px, calc(100% - 40px)); }
-  .hero > div:first-child { transform: none; }
+/*
+ * Where the split stops working.
+ *
+ * Counter-intuitively this belongs LOW, not high: side by side, the hero is as
+ * tall as its tallest column (~440px); stacked, it is the sum of both (~850px).
+ * On the short-and-wide windows most laptops actually have, stacking is what
+ * breaks the fold. So keep two columns for as long as the terminal has ~380px
+ * to live in, and only stack when it genuinely does not.
+ */
+@media (max-width: 960px) {
+  .site-header { grid-template-columns: 1fr auto auto; }
+  .hero { grid-template-columns: minmax(0, 1fr); width: min(840px, calc(100% - 40px)); min-height: 0; align-content: start; }
+  .hero h1 { max-width: none; }
+  .hero-subhead { max-width: none; }
   .terminal-window { width: 100%; max-width: 780px; }
   .card-grid, .benefit-grid { grid-template-columns: repeat(2, 1fr); }
   .report-preview { grid-template-columns: 1fr; }
   .account-grid, .reservation-layout { grid-template-columns: 1fr; }
 }
 
+@media (max-width: 900px) {
+  .site-header nav { display: none; }
+  .site-header { grid-template-columns: 1fr auto; }
+}
+
 @media (max-width: 720px) {
-  .site-header { min-height: 72px; gap: 12px; padding: 14px 20px; }
-  .site-header .header-cta { min-width: 0; min-height: 44px; padding-inline: 16px; font-size: .9rem; }
-  .hero { min-height: auto; padding: 52px 0 70px; }
-  .hero h1 { font-size: clamp(2.8rem, 14vw, 4.2rem); }
+  .hero { padding: 40px 0 56px; }
+  .hero h1 { font-size: clamp(2.1rem, 9vw, 3rem); }
   .proof-row { grid-template-columns: 1fr; }
   .scan-form { grid-template-columns: 1fr; }
   .scan-form .button { width: 100%; }
