@@ -43,6 +43,16 @@ database_name = "radar-db"
 database_id = "cfebb7c8-e210-4f1b-95f5-941ef00a0271"
 migrations_dir = "backend/migrations"
 
+# Service binding pointing back at this same Worker.
+#
+# A Worker cannot fetch its own hostname: the subrequest skips the Worker and
+# goes to the origin, which for a Workers-only domain does not exist, so it
+# returns 522. Scanning radar.hackthe.world graded that error page until this
+# binding existed. Same-host scan requests go through it instead.
+[[services]]
+binding = "SELF"
+service = "hacktheworld-radar"
+
 # ---------------------------------------------------------------------------
 # Beta / staging environment. Separate resources. Never points at prod.
 # Create the beta D1 database before first beta deploy:
@@ -70,3 +80,7 @@ binding = "DB"
 database_name = "radar-db-beta"
 database_id = "PLACEHOLDER_CREATE_BETA_D1_BEFORE_DEPLOYING_BETA"
 migrations_dir = "backend/migrations"
+
+[[env.beta.services]]
+binding = "SELF"
+service = "hacktheworld-radar-beta"

@@ -1,5 +1,5 @@
 ---
-updated: 2026-07-31
+updated: 2026-08-01
 owner: product
 ---
 
@@ -22,8 +22,8 @@ against the router by `scripts/check-surfaces.mjs`. This file covers the
 | `/plus` | Convert intent into a reservation | Reserve early access | to build |
 | `/about-the-scanner` | Answer "is this safe to run?" — the URL is in Radar's own User-Agent, so operators who see it in their logs land here | Scan | to build |
 
-`/signin` is **not** a page. Sign-in is `<a href="/api/auth/start">` and AuthKit
-renders the form. Anything at `/signin` would be a second front door to keep in
+`/signin` is **not** a page. Sign-in is a Clerk component and Clerk
+hosts the form. Anything at `/signin` would be a second front door to keep in
 sync.
 
 ## Homepage sections
@@ -65,7 +65,7 @@ Each of these is a real surface. Design them, do not let them default.
 | Report not found | `404` | Plain not-found with a scan input |
 | Turnstile failed | `403 turnstile_failed` | Reset the widget, ask for one retry |
 | Sign-in failed | redirect to `/?authError=…` | One short message + retry link. Never the raw code. |
-| Signed out | after `POST /api/auth/signout` | Confirm, then follow `logoutUrl` if present |
+| Signed out | after Clerk `signOut()` | Confirm, then return to the homepage |
 | Offline / 5xx | `scan_failed`, `internal_error` | Radar owns it: "The scan could not be completed. Please try again." |
 
 ## Shareable artifacts

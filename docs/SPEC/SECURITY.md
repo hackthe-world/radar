@@ -1,5 +1,5 @@
 ---
-updated: 2026-07-31
+updated: 2026-08-01
 owner: backend
 ---
 
@@ -15,7 +15,7 @@ of that sentence are a risk surface.
 |---|---|
 | Client → API | Nothing from a client is trusted. Every field passes `lib/validate.ts` before it reaches D1 or a fetch. |
 | API → scan target | Every URL passes `scanner/target.ts`, **including every redirect hop**. |
-| API → WorkOS | Radar's own API key over TLS. The response is trusted because Radar initiated the connection. |
+| API → Clerk | Radar's own secret key over TLS. The response is trusted because Radar initiated the connection. |
 | Stored report → viewer | Redacted per the viewer's plan on read, never on write. |
 
 ## SSRF — the one that would end the product
@@ -45,14 +45,16 @@ Covered by `tests/unit/target.test.ts`. That file must never be deleted.
 
 ## Sessions
 
-- WorkOS owns identity. Radar issues its own opaque session cookie.
-- `sessions.id` is the **HMAC** of the cookie token, so a database dump hands out no live sessions.
-- Cookie: `HttpOnly`, `SameSite=Lax`, `Secure` (except local http), 30-day expiry, `Path=/`.
-- WorkOS access and refresh tokens are **never stored and never sent to the browser**. Only the session id (`sid`) is kept, for revocation.
-- Rotating `SESSION_SECRET` invalidates every session at once. That is the emergency lever.
+Clerk owns sessions entirely. Radar stores none and signs none.
 
-`SameSite=Lax` is required, not incidental: the OAuth callback arrives as a
-cross-site top-level navigation and `Strict` would withhold the cookie.
+- Every request re-verifies Clerk's `__session` JWT: RS256 signature, `exp`, `nbf`, `sub`, and `azp`.
+- **No Clerk token is ever persisted.** Nothing in D1 grants access to anything.
+- `azp` is checked against `PUBLIC_BASE_URL`'s origin. One Clerk instance can serve several apps; without this, a token minted for a different one would authenticate here.
+- Verification is networkless when `CLERK_JWT_KEY` is set, so a signed-in request makes no outbound call.
+- Emergency revocation is a Clerk dashboard action, not a Radar one.
+
+A database dump contains no credentials of any kind — which is a direct
+consequence of not owning sessions.
 
 ## CSRF
 
@@ -61,12 +63,10 @@ read a Radar response, so state-changing endpoints are protected by the same
 policy that protects everything else. Adding an `Access-Control-Allow-Origin`
 here would turn every user's browser into a scan proxy for someone else's site.
 
-The sign-in flow, which is genuinely cross-site, uses a double-submit nonce: the
-`state` sent to AuthKit must match the `radar_oauth` cookie on return, compared
-in constant time.
-
-`returnTo` is constrained to a same-origin path (`safeReturnPath`). An open
-redirect on the sign-in route is how phishing links borrow a domain.
+There is no sign-in flow on this API to protect — Clerk hosts it. That removed
+the OAuth callback, the CSRF nonce cookie, and the open-redirect guard that a
+`returnTo` parameter needs. `safeReturnPath` is kept for any future endpoint
+that echoes a caller-supplied path.
 
 ## Abuse
 
@@ -99,12 +99,12 @@ Not caution — these are product boundaries from `docs/INTENT/NORTH.md`:
 | Data | Where | Notes |
 |---|---|---|
 | Scan reports | D1, full | Contains a live list of a site's weaknesses. Never sent to third-party analytics. |
-| Email, name | D1, cached from WorkOS | Refreshed on each sign-in |
-| IP addresses | Hashed (HMAC) on session rows; raw only as a quota key | Never in a report |
-| Session tokens | HMAC only | Never stored raw |
-| WorkOS tokens | Not stored | |
+| Email, name | D1, cached from Clerk | Refreshed at most daily |
+| IP addresses | Raw, as the `scan_quota` subject key for guests | Day-scoped operational data. Never in a report, never in analytics. Rows are prunable by day and nothing joins them to an account. |
+| Clerk tokens | Not stored, ever | |
+| Session state | None. Clerk owns it. | |
 
-Deleting a user cascades to sessions, scans and saved sites in one statement.
+Deleting a user cascades to scans and saved sites in one statement.
 
 ## Response headers
 

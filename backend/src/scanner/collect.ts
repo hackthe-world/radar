@@ -7,7 +7,7 @@
  */
 
 import { extractHtmlFacts } from './html.js';
-import { follow, probe } from './fetcher.js';
+import { DIRECT_TRANSPORT, follow, isSelfTarget, probe, type Transport } from './fetcher.js';
 import type { CorsObservation, HttpObservation, HttpsObservation, ScanContext, SecurityTxtObservation } from './context.js';
 import type { ScanTarget } from './target.js';
 
@@ -30,8 +30,8 @@ function readSetCookies(headers: Headers): string[] {
   return single === null ? [] : [single];
 }
 
-async function observeHttps(target: ScanTarget): Promise<HttpsObservation> {
-  const result = await follow(target.url, { readBody: true });
+async function observeHttps(target: ScanTarget, transport: Transport): Promise<HttpsObservation> {
+  const result = await follow(target.url, { readBody: true, transport });
   const { final } = result;
 
   if (!final.ok) {
@@ -65,8 +65,8 @@ async function observeHttps(target: ScanTarget): Promise<HttpsObservation> {
   };
 }
 
-async function observeHttp(target: ScanTarget): Promise<HttpObservation> {
-  const result = await probe(`http://${target.host}/`);
+async function observeHttp(target: ScanTarget, transport: Transport): Promise<HttpObservation> {
+  const result = await probe(`http://${target.host}/`, { transport });
   if (!result.ok) {
     return { attempted: true, reachable: false, status: null, location: null };
   }
@@ -82,8 +82,8 @@ async function observeHttp(target: ScanTarget): Promise<HttpObservation> {
   return { attempted: true, reachable: true, status: result.status, location: absolute };
 }
 
-async function observeCors(url: string): Promise<CorsObservation | null> {
-  const result = await probe(url, { headers: { Origin: CORS_PROBE_ORIGIN } });
+async function observeCors(url: string, transport: Transport): Promise<CorsObservation | null> {
+  const result = await probe(url, { headers: { Origin: CORS_PROBE_ORIGIN }, transport });
   if (!result.ok) return null;
   return {
     probedOrigin: CORS_PROBE_ORIGIN,
@@ -93,9 +93,9 @@ async function observeCors(url: string): Promise<CorsObservation | null> {
   };
 }
 
-async function observeSecurityTxt(origin: string): Promise<SecurityTxtObservation> {
+async function observeSecurityTxt(origin: string, transport: Transport): Promise<SecurityTxtObservation> {
   for (const path of SECURITY_TXT_PATHS) {
-    const result = await probe(`${origin}${path}`, { readBody: true });
+    const result = await probe(`${origin}${path}`, { readBody: true, transport });
     if (!result.ok) continue;
     // A site with a catch-all route returns 200 HTML for everything. security.txt
     // is a directives file, so require at least one directive line to count it.
@@ -111,10 +111,10 @@ async function observeSecurityTxt(origin: string): Promise<SecurityTxtObservatio
 
 const DIRECTORY_INDEX_MARKERS = ['<title>index of /', 'directory listing for', '<h1>index of /', '[to parent directory]'];
 
-async function observeDirectoryListings(directories: string[]): Promise<string[]> {
+async function observeDirectoryListings(directories: string[], transport: Transport): Promise<string[]> {
   const found: string[] = [];
   for (const directory of directories) {
-    const result = await probe(directory, { readBody: true });
+    const result = await probe(directory, { readBody: true, transport });
     if (!result.ok || result.status !== 200) continue;
     const head = (result.body ?? '').slice(0, 4096).toLowerCase();
     if (DIRECTORY_INDEX_MARKERS.some((marker) => head.includes(marker))) {
@@ -125,12 +125,19 @@ async function observeDirectoryListings(directories: string[]): Promise<string[]
 }
 
 /** Run every observation for one target and return the context checks read from. */
-export async function collect(target: ScanTarget): Promise<ScanContext> {
+export async function collect(target: ScanTarget, transport: Transport = DIRECT_TRANSPORT): Promise<ScanContext> {
   const notes: string[] = [];
+
+  if (isSelfTarget(target.url, transport)) {
+    // Be explicit rather than quietly returning a slightly different answer.
+    notes.push(
+      'Radar scanned itself through an internal binding, because a Worker cannot fetch its own hostname over the network. Headers added at the Cloudflare edge rather than by the application are not visible in this report.',
+    );
+  }
 
   // The https fetch decides whether anything else is worth doing, so it goes
   // first; the http probe is independent and runs alongside it.
-  const [https, http] = await Promise.all([observeHttps(target), observeHttp(target)]);
+  const [https, http] = await Promise.all([observeHttps(target, transport), observeHttp(target, transport)]);
 
   const context: ScanContext = {
     target,
@@ -174,9 +181,9 @@ export async function collect(target: ScanTarget): Promise<ScanContext> {
   }
 
   const [cors, securityTxt, directoryListings] = await Promise.all([
-    observeCors(finalUrl),
-    observeSecurityTxt(origin),
-    observeDirectoryListings(context.html?.assetDirectories ?? []),
+    observeCors(finalUrl, transport),
+    observeSecurityTxt(origin, transport),
+    observeDirectoryListings(context.html?.assetDirectories ?? [], transport),
   ]);
 
   context.cors = cors;

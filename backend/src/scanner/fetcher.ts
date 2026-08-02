@@ -93,12 +93,42 @@ async function readCappedBody(response: Response): Promise<{ body: string; trunc
   return { body: decoder.decode(merged), truncated };
 }
 
+/**
+ * How to reach a scan target.
+ *
+ * A Worker cannot fetch its own hostname: the subrequest bypasses the Worker
+ * and goes to the origin, which on a Workers-only domain does not exist, so it
+ * returns 522. Scanning `radar.hackthe.world` therefore graded an error page.
+ * When the target host matches `selfHost`, requests go through the `SELF`
+ * service binding instead, which invokes this same Worker properly.
+ */
+export interface Transport {
+  /** Hostname this deploy answers on, lowercased. */
+  selfHost: string | null;
+  /** Service binding pointing back at this Worker. */
+  selfBinding: Fetcher | null;
+}
+
+export const DIRECT_TRANSPORT: Transport = { selfHost: null, selfBinding: null };
+
+/** True when this URL has to be fetched through the self binding. */
+export function isSelfTarget(url: string, transport: Transport): boolean {
+  if (transport.selfHost === null || transport.selfBinding === null) return false;
+  try {
+    return new URL(url).host.toLowerCase() === transport.selfHost;
+  } catch {
+    return false;
+  }
+}
+
 export interface ProbeOptions {
   /** Extra request headers, e.g. the CORS `Origin` probe. */
   headers?: Record<string, string>;
   /** Read and return the response body. Defaults to false. */
   readBody?: boolean;
   method?: 'GET' | 'HEAD';
+  /** Defaults to a direct fetch. */
+  transport?: Transport;
 }
 
 /** Single request, no redirect following, hard timeout, capped body. */
@@ -110,16 +140,30 @@ export async function probe(url: string, options: ProbeOptions = {}): Promise<Pr
     ...(options.headers ?? {}),
   });
 
+  const transport = options.transport ?? DIRECT_TRANSPORT;
+  const viaSelf = isSelfTarget(url, transport);
+
   let response: Response;
   try {
-    response = await fetch(url, {
-      method: options.method ?? 'GET',
-      headers,
-      redirect: 'manual',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      // Always hit the origin: a cached answer would report someone else's headers.
-      cf: { cacheTtl: 0, cacheEverything: false },
-    });
+    if (viaSelf) {
+      // Service bindings do not accept `cf` options and never traverse a cache,
+      // so neither is set here.
+      response = await (transport.selfBinding as Fetcher).fetch(url, {
+        method: options.method ?? 'GET',
+        headers,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } else {
+      response = await fetch(url, {
+        method: options.method ?? 'GET',
+        headers,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        // Always hit the origin: a cached answer would report someone else's headers.
+        cf: { cacheTtl: 0, cacheEverything: false },
+      });
+    }
   } catch (cause) {
     return { ok: false, url, reason: describeFetchFailure(cause) };
   }

@@ -4,12 +4,15 @@
  * `resolveActor` is the only way a route learns who is asking. A route that
  * needs a signed-in user calls `requireUser`, which turns the absence of one
  * into a 401 rather than leaving it to each handler to remember.
+ *
+ * Clerk owns the session. Radar verifies it on every request and holds no
+ * session state of its own.
  */
 
-import { findSession } from './data/sessions.js';
-import { findUserById, type UserRow } from './data/users.js';
+import { upsertUserFromClerk, type UserRow } from './data/users.js';
 import type { Env } from './env.js';
-import { readCookie, SESSION_COOKIE } from './lib/cookies.js';
+import { readCookie, CLERK_SESSION_COOKIE } from './lib/cookies.js';
+import { clerkConfig, verifySessionToken } from './lib/clerk.js';
 import { ApiError, unauthorized } from './lib/errors.js';
 import type { Plan } from './plans.js';
 
@@ -18,39 +21,57 @@ export interface Actor {
   user: UserRow | null;
   /** Effective plan: the account's plan, or 'guest'. */
   plan: Plan;
-  /** Raw session token, needed to sign out. */
-  sessionToken: string | null;
+  /** Clerk session id, when the token carried one. */
+  clerkSessionId: string | null;
 }
 
-export const GUEST_ACTOR: Actor = { user: null, plan: 'guest', sessionToken: null };
+export const GUEST_ACTOR: Actor = { user: null, plan: 'guest', clerkSessionId: null };
 
-/** The signing secret, or a hard failure. Never falls back to a default value. */
-export function sessionSecret(env: Env): string {
-  const secret = env.SESSION_SECRET;
-  if (secret === undefined || secret.length < 32) {
-    throw new ApiError('internal_error', 'Sign-in is temporarily unavailable.', {
-      internal: 'SESSION_SECRET is missing or shorter than 32 characters',
-    });
+/**
+ * Pull the Clerk session token off a request.
+ *
+ * Two sources, in order: the `Authorization: Bearer` header (what Clerk's
+ * `getToken()` produces for explicit API calls) and the `__session` cookie
+ * (what ClerkJS sets automatically on the same origin).
+ */
+function readSessionToken(request: Request): string | null {
+  const authorization = request.headers.get('Authorization');
+  if (authorization !== null && authorization.startsWith('Bearer ')) {
+    const token = authorization.slice('Bearer '.length).trim();
+    if (token !== '') return token;
   }
-  return secret;
+  const cookie = readCookie(request, CLERK_SESSION_COOKIE);
+  return cookie !== null && cookie !== '' ? cookie : null;
 }
 
 /**
- * Identify the caller. A cookie pointing at an expired or deleted session is
- * treated as no cookie at all — the request continues as a guest rather than
- * erroring, so a stale tab can still run a public scan.
+ * Identify the caller.
+ *
+ * A token that is expired, malformed or not ours is treated as no token at all
+ * — the request continues as a guest rather than erroring. A stale tab should
+ * still be able to run a public scan instead of hitting a 401 on something that
+ * never needed auth.
+ *
+ * A genuine outage (Clerk unreachable while fetching JWKS) is different: that
+ * throws, because silently downgrading a paying user to guest limits would be
+ * worse than a clear error.
  */
-export async function resolveActor(request: Request, env: Env, now: number): Promise<Actor> {
-  const token = readCookie(request, SESSION_COOKIE);
-  if (token === null || token === '') return GUEST_ACTOR;
+export async function resolveActor(request: Request, env: Env, nowMs: number): Promise<Actor> {
+  const token = readSessionToken(request);
+  if (token === null) return GUEST_ACTOR;
 
-  const session = await findSession(env.DB, token, sessionSecret(env), now);
-  if (session === null) return GUEST_ACTOR;
+  const config = clerkConfig(env);
 
-  const user = await findUserById(env.DB, session.userId);
-  if (user === null) return GUEST_ACTOR;
+  let session;
+  try {
+    session = await verifySessionToken(config, token, nowMs);
+  } catch (thrown) {
+    if (thrown instanceof ApiError && thrown.code === 'unauthorized') return GUEST_ACTOR;
+    throw thrown;
+  }
 
-  return { user, plan: user.plan, sessionToken: token };
+  const user = await upsertUserFromClerk(env, session.userId, Math.floor(nowMs / 1000));
+  return { user, plan: user.plan, clerkSessionId: session.sessionId };
 }
 
 export function requireUser(actor: Actor): UserRow {

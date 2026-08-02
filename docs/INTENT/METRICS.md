@@ -70,7 +70,7 @@ people who raised their hand.
 - **The scanned domain, in analytics.** It is in D1 where it belongs, tied to a scan the user asked for. In a third-party analytics tool it is someone's infrastructure list.
 - **Email addresses.** User id only.
 - **Findings or evidence.** The report contains a live list of a site's weaknesses. It does not leave Radar.
-- **Session tokens or WorkOS ids.**
+- **Session tokens or Clerk ids.**
 
 ## Instrumentation status
 

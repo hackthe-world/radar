@@ -37,9 +37,10 @@ export async function getHealth(context: RequestContext): Promise<Response> {
  * homepage "checks overview" and the pricing table read this instead of
  * hardcoding a second copy that can drift.
  */
-export async function getCatalogue(_context: RequestContext): Promise<Response> {
+export async function getCatalogue(context: RequestContext): Promise<Response> {
   return json({
     engineVersion: ENGINE_VERSION,
+    clerk: { publishableKey: context.env.CLERK_PUBLISHABLE_KEY || null },
     scoring: {
       baseMax: BASE_MAX,
       bonusMax: BONUS_MAX,

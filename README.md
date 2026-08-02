@@ -30,7 +30,7 @@ never attacks a target, and certifies nothing.
 ## Status
 
 **Backend: done.** Scan engine, report storage, shareable links, per-plan quota,
-WorkOS sign-in, saved sites, Plus early-access reservations, plan-based
+Clerk sign-in, saved sites, Plus early-access reservations, plan-based
 redaction. 134 unit tests.
 
 **Frontend: not built.** `frontend/index.html` is a placeholder. Start at
@@ -54,8 +54,8 @@ curl -X POST localhost:8787/api/scan \
 ```
 
 Scanning, reports, quota and the catalogue all work offline against local D1.
-Sign-in needs a WorkOS redirect URI registered for
-`http://localhost:8787/api/auth/callback` — see
+Sign-in needs a Clerk development instance — see
+
 [`docs/ENGINEERING/ENV.md`](docs/ENGINEERING/ENV.md).
 
 ## Commands

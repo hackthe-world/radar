@@ -1,5 +1,5 @@
 ---
-updated: 2026-07-31
+updated: 2026-08-01
 owner: backend
 ---
 
@@ -8,36 +8,42 @@ owner: backend
 Every external service Radar talks to, what leaves the Worker, and what happens
 when it is down.
 
-## WorkOS AuthKit — identity
+## Clerk — identity and sessions
 
-**Purpose.** Sign-in, sign-up and session revocation. WorkOS owns the credential
-surface; Radar never renders a login form or handles a password.
+**Purpose.** Everything about who a user is and whether they are signed in.
+Clerk owns the credential surface *and* the session; Radar never renders an auth
+form, handles a password, or issues a cookie.
 
-**Endpoints used** (`backend/src/lib/workos.ts`):
+**Endpoints used** (`backend/src/lib/clerk.ts`):
 
 | Call | When |
 |---|---|
-| `GET /user_management/authorize` | Redirect target for `/api/auth/start` |
-| `POST /user_management/authenticate` | Exchange the code on callback |
-| `POST /user_management/sessions/revoke` | Sign-out |
-| `GET /user_management/sessions/logout` | Returned to the browser to finish global sign-out |
+| `GET /v1/jwks` | Once per isolate, only when `CLERK_JWT_KEY` is unset |
+| `GET /v1/users/{id}` | Once when a Radar account row is created, then at most daily |
 
-**Data sent.** The authorization code, Radar's client id and API key, and
-optionally the user's IP and user agent (WorkOS uses them for its own risk
-signals).
+There is no call on the hot path. With `CLERK_JWT_KEY` set, verifying a signed-in
+request is pure computation — signature check plus one indexed D1 read.
 
-**Data stored.** WorkOS user id, email, name, and the session id from the access
-token's `sid` claim. **Access and refresh tokens are never stored and never
-reach the browser.** See `docs/DECISIONS/0003-workos-for-identity.md`.
+**Data sent.** Radar's secret key, and a Clerk user id on profile lookups.
+Nothing about the scan, the target, or the report ever reaches Clerk.
 
-**Failure behaviour.** `/api/auth/start` and `/api/auth/callback` fail; the
-callback redirects to `/?authError=signin_failed` rather than showing a JSON
-body to a browser navigation. Existing sessions keep working — they are Radar
-rows and need no WorkOS call to validate. **Scanning is completely unaffected**,
-which is the point of guests not needing an account.
+**Data stored.** Clerk user id, and a cached copy of email and name.
+**No Clerk token is ever stored.**
 
-**Not integrated.** SSO connections, directory sync, organizations, MFA policy.
-AuthKit handles MFA itself if enabled in the dashboard; Radar does not model it.
+**Failure behaviour.** A request carrying a token fails with a 500 only when
+both verification sources are unavailable: no `CLERK_JWT_KEY` and no
+`CLERK_SECRET_KEY`, or Clerk is unreachable during the JWKS fallback. With a
+JWT key but no secret, verification stays networkless and profile fields remain
+null until the secret is configured. **Guest scanning is completely unaffected**
+— that path never touches Clerk, which is the point of not requiring an account.
+
+**Why not `@clerk/backend`.** It targets Node-ish runtimes and carries far more
+surface than the two operations above. The PEM-to-JWK transform in `clerk.ts` is
+byte-for-byte what Clerk's own SDK does.
+
+**Not integrated.** Organizations, roles, directory sync, webhooks. Clerk handles
+MFA and social providers itself via dashboard configuration; Radar does not model
+them. A Clerk organization membership must never grant a Radar plan.
 
 ## Cloudflare Turnstile — abuse prevention
 
@@ -81,6 +87,6 @@ redirect hop. Read it before changing anything in `scanner/`.
 
 ## Not integrated
 
-- **Email.** Nothing sends mail. WorkOS handles verification and password resets. There is no transactional email in Radar.
+- **Email.** Nothing sends mail. Clerk handles verification and password resets. There is no transactional email in Radar.
 - **PostHog / Sentry.** Named in the stack but not wired up. Logs are structured JSON in Workers observability, which is enough to launch. `docs/INTENT/METRICS.md` lists the events to emit when analytics arrives.
 - **Payments.** Plus is a reservation list; there is no billing.

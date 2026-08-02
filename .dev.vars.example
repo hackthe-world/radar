@@ -2,13 +2,23 @@
 # Real values live in `wrangler secret put` for deployed environments.
 # See docs/ENGINEERING/ENV.md.
 
-# Required. Minimum 32 characters. Generate: openssl rand -base64 32
-SESSION_SECRET=replace-me-with-at-least-32-characters-of-random
+# Local URLs must be explicit: this origin is the only Clerk `azp` accepted.
+ENVIRONMENT=development
+PUBLIC_BASE_URL=http://localhost:8787
 
-# Sign-in. Without these, /api/auth/start returns 500; everything else works.
-# Register http://localhost:8787/api/auth/callback as a redirect URI in WorkOS.
-WORKOS_CLIENT_ID=client_replace_me
-WORKOS_API_KEY=sk_replace_me
+# Clerk. The publishable key initializes ClerkJS. Session verification needs
+# either the secret key or the JWT public key; guest scanning needs neither.
+# Use a Clerk *development* instance locally.
+CLERK_SECRET_KEY=sk_test_replace_me
+CLERK_PUBLISHABLE_KEY=pk_test_replace_me
+
+# Optional but recommended: makes session verification networkless.
+# Paste the whole PEM including the BEGIN/END lines.
+CLERK_JWT_KEY=
+
+# TEMPORARY. Any value. Send it as X-Radar-Quota-Bypass to skip the daily
+# scan limit while testing. Delete before public launch.
+QUOTA_BYPASS_TOKEN=local-dev-bypass
 
 # Only needed when REQUIRE_TURNSTILE="true" in wrangler.toml.
 TURNSTILE_SECRET_KEY=

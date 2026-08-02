@@ -32,7 +32,7 @@ Do not start blind. Do not read all of `docs/` — it is routed on purpose.
 | Adding or changing a scan check | `docs/SPEC/FEATURES/scan-engine.md` → `docs/ENGINEERING/TESTING.md` → `backend/src/scanner/scoring.ts` |
 | Touching anything in `scanner/target.ts` | `docs/SPEC/SECURITY.md` **first**, then `tests/unit/target.test.ts` |
 | Changing an API endpoint | `docs/SPEC/API.md` (and update it — CI compares it to the router) |
-| Touching auth or sessions | `docs/SPEC/AUTH.md` → `docs/DECISIONS/0003-workos-for-identity.md` |
+| Touching auth or sessions | `docs/SPEC/AUTH.md` → `docs/DECISIONS/0006-clerk-owns-the-session.md` |
 | Changing a plan limit | `backend/src/plans.ts` → `docs/SPEC/FEATURES/plan-gating.md` → `docs/INTENT/NORTH.md` |
 | Writing user-facing copy | `docs/INTENT/COPY.md` → `docs/INTENT/banned-words.txt` |
 | Changing bindings, vars or secrets | `docs/ENGINEERING/ENV.md` (update it in the same commit) |
@@ -162,7 +162,7 @@ scripts/         the enforcement teeth
 
 ## Current state
 
-The backend is complete: scan engine, storage, quota, WorkOS auth, saved sites,
+The backend is complete: scan engine, storage, quota, Clerk auth, saved sites,
 Plus reservations, plan gating. 134 unit tests pass.
 
 The frontend does not exist. `frontend/index.html` is a placeholder — delete it.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-07-31
+updated: 2026-08-01
 owner: backend
 ---
 
@@ -27,7 +27,7 @@ this repo starts with imagining a second deployable.
         │                                (frontend/, static)
         ├─► scanner/  ─► outbound fetch to the scan target
         ├─► data/     ─► D1 (radar-db)
-        ├─► lib/workos.ts   ─► api.workos.com
+        ├─► lib/clerk.ts    ─► api.clerk.com
         └─► lib/turnstile.ts ─► challenges.cloudflare.com
 ```
 
@@ -72,7 +72,7 @@ backend/src/
     index.ts        orchestration + ENGINE_VERSION
 
   data/             one module per table. Routes never write SQL.
-  lib/              errors, http, validate, crypto, cookies, log, workos, turnstile
+  lib/              errors, http, validate, crypto, cookies, log, clerk, turnstile
   routes/           one module per surface
 
 backend/migrations/ D1 migrations, applied by `npm run db:migrate`
@@ -112,8 +112,7 @@ D1 `radar-db` (`cfebb7c8-e210-4f1b-95f5-941ef00a0271`). Schema in
 
 | Table | Holds |
 |---|---|
-| `users` | Radar's projection of a WorkOS identity. `workos_user_id` is the join key. |
-| `sessions` | Radar sessions. Row id is the HMAC of the cookie token. |
+| `users` | Radar's projection of a Clerk identity. `clerk_user_id` is the join key. |
 | `scans` | Full report JSON + score + expiry. |
 | `scan_quota` | `(subject_key, day) → used`. Atomic UPSERT. |
 | `saved_sites` | Per-user saved hosts. |
@@ -126,13 +125,27 @@ race.
 
 ## Identity
 
-WorkOS owns identity; Radar owns the session.
+Clerk owns identity **and the session**. Radar owns entitlement.
 
-WorkOS access and refresh tokens are never stored and never sent to the browser.
-The only WorkOS value Radar keeps is the session id (`sid`), because global
-sign-out needs it. The browser holds an opaque `radar_session` cookie whose
-authority lives entirely in a D1 row. See
-`docs/DECISIONS/0003-workos-for-identity.md`.
+ClerkJS sets a `__session` cookie on this origin containing a short-lived JWT.
+Radar verifies it on every request — networkless when `CLERK_JWT_KEY` is set,
+otherwise against a JWKS cached per isolate — and maps `sub` to a local `users`
+row.
+
+There is no sessions table, no cookie Radar signs, and no auth endpoint. An
+invalid token is treated as no token, so a stale tab still gets a guest scan
+rather than a 401. See `docs/DECISIONS/0006-clerk-owns-the-session.md`.
+
+## Scanning ourselves
+
+A Worker cannot fetch its own hostname. The subrequest bypasses the Worker and
+goes to the origin, which on a Workers-only domain does not exist, so it returns
+522 — and Radar graded that error page as the site.
+
+The `SELF` service binding fixes it: when a target's host matches
+`PUBLIC_BASE_URL`, `fetcher.ts` routes through the binding instead of the
+network. The report says so in `meta.notes`, because headers added at the
+Cloudflare edge rather than by the application are not visible that way.
 
 ## What is deliberately absent
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-07-31
+updated: 2026-08-01
 owner: backend
 audience: the frontend agent
 ---
@@ -31,7 +31,7 @@ Working today:
 - The full scan engine: 18 checks, 100-point base score, 5-point Permissions-Policy bonus, S+ → F grades
 - Scan storage, shareable report links, plan-based link expiry
 - Daily scan quota per plan, enforced atomically
-- WorkOS AuthKit sign-in, Radar sessions, sign-out
+- Clerk sign-in verified per request; Radar holds no session of its own
 - Saved websites with per-plan caps
 - Plus early-access reservations
 - Plan-based redaction (evidence detail and remediation are Plus-only)
@@ -86,36 +86,44 @@ broke.
 `capabilities`; branch on `capabilities.remediationGuidance`, not
 `plan === 'plus'`. When limits change, your code needs no edit.
 
-## 5. Auth in three lines
+## 5. Auth is Clerk, and the backend has no auth endpoints
 
-```html
-<a href="/api/auth/start?returnTo=/account">Sign in</a>
+Mount Clerk's components. That is the whole sign-in UI — Clerk owns the form,
+the password, social providers and MFA, and it owns the session.
+
+Clerk sets a `__session` cookie on this origin, so every same-origin API call is
+already authenticated. **There is nothing to call on the backend to sign in,
+sign out, or refresh.**
+
+Fetch `GET /api/catalogue` and use `clerk.publishableKey` (`pk_…`) to initialise
+Clerk. It is `null` until the Worker var is configured; keep sign-in disabled
+and explain that account access is not configured in that state.
+
+```jsx
+<SignedOut><SignInButton /></SignedOut>
+<SignedIn><UserButton /></SignedIn>
 ```
 
-That is the whole sign-in UI. AuthKit handles the form, the password, the OAuth
-providers and MFA. The callback sets an `HttpOnly` session cookie and redirects
-back.
+Sign-out is Clerk's `signOut()`. Do not call the API.
 
-Sign out:
+If you ever need an explicit token — a call where the cookie will not ride
+along — `Authorization: Bearer ${await getToken()}` works too.
+
+**Claiming a guest scan.** Someone scans as a guest, then signs in. Right after
+Clerk reports a signed-in user, hand the backend the scan ids that browser ran
+while signed out:
 
 ```js
-const res = await fetch('/api/auth/signout', { method: 'POST', credentials: 'same-origin' });
-const { logoutUrl } = await res.json();
-if (logoutUrl) window.location.href = logoutUrl;   // finishes global sign-out
-else window.location.href = '/';
+await fetch('/api/scans/claim', {
+  method: 'POST',
+  credentials: 'same-origin',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ scanIds: [scanId] }),
+});
 ```
 
-Failed sign-in comes back as `/?authError=<reason>`. Handle
-`provider_error`, `invalid_callback`, `state_mismatch`, `expired_code`,
-`signin_failed` with one short message and a retry link.
-
-**Claiming a guest scan.** Someone scans as a guest, then signs in — attach the
-scan by putting its id in the return path:
-
-```js
-const returnTo = encodeURIComponent(`/scan/${scanId}?claim=${scanId}`);
-location.href = `/api/auth/start?returnTo=${returnTo}`;
-```
+`claimed` may be lower than `requested` — already-owned scans are skipped. That
+is not an error.
 
 ## 6. Every fetch needs credentials
 
@@ -147,7 +155,7 @@ The four you must handle by name:
 | `invalid_target` | Inline under the domain input. `message` is already specific. |
 | `quota_exceeded` | Show `limit` and `resetsAt`. For guests, this is the sign-up moment. |
 | `report_expired` | "This link expired" + a re-scan button. Not a 404 page. |
-| `unauthorized` | Redirect to `/api/auth/start?returnTo=<current path>`. |
+| `unauthorized` | Open Clerk's sign-in. The backend has no auth route to redirect to. |
 
 ## 8. Numbers come from `/api/catalogue`
 
@@ -192,6 +200,12 @@ npm run dev
 like production. Copy `.dev.vars.example` to `.dev.vars` and fill it in — see
 `docs/ENGINEERING/ENV.md`.
 
-Sign-in will not work locally until a WorkOS redirect URI is registered for
-`http://localhost:8787/api/auth/callback`. Everything else — scanning, reports,
-quota, catalogue — works offline against local D1.
+Sign-in locally needs a Clerk **development** instance; `http://localhost:8787`
+must be set as `PUBLIC_BASE_URL` and is then the only accepted authorized party.
+Everything else — scanning, reports, quota, catalogue — works offline against
+local D1.
+
+**Testing without burning quota.** Guests get 5 scans a day, which is about five
+minutes of development. Send `X-Radar-Quota-Bypass: <QUOTA_BYPASS_TOKEN>` to
+skip the limit. Temporary scaffolding — see
+`docs/DECISIONS/0007-temporary-quota-bypass.md`.

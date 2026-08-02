@@ -7,29 +7,49 @@
 
 export interface Env {
   // --- Bindings -----------------------------------------------------------
-  /** D1: users, sessions, scans, quota, saved sites, reservations. */
+  /** D1: users, scans, quota, saved sites, reservations. */
   DB: D1Database;
   /** Static frontend served from ./frontend. */
   ASSETS: Fetcher;
+  /**
+   * Service binding pointing at this same Worker.
+   *
+   * Exists for exactly one reason: a Worker cannot fetch its own hostname over
+   * the network — the subrequest bypasses the Worker and hits the origin, which
+   * for a Workers-only domain is nothing, so it returns 522. Scanning
+   * radar.hackthe.world therefore graded an error page until this existed.
+   * See docs/ENGINEERING/GOTCHAS.md.
+   */
+  SELF?: Fetcher;
 
   // --- Vars (wrangler.toml, non-secret) -----------------------------------
   /** "production" | "beta" | "development" */
   ENVIRONMENT: string;
-  /** Absolute origin this deploy is reachable at. Used to build report + magic links. */
+  /** Absolute origin this deploy is reachable at. Used for report links and Clerk's azp check. */
   PUBLIC_BASE_URL: string;
   /** "true" enforces Turnstile on guest scans. Any other value disables it. */
   REQUIRE_TURNSTILE: string;
-
-  /** WorkOS AuthKit client id. Not secret, but kept beside the API key. */
-  WORKOS_CLIENT_ID?: string;
+  /** Clerk publishable key (`pk_...`). Not secret — the frontend ships it. */
+  CLERK_PUBLISHABLE_KEY?: string;
 
   // --- Secrets (never in wrangler.toml, never logged) ---------------------
+  /** Clerk Backend API key (`sk_...`). Required for sign-in. */
+  CLERK_SECRET_KEY?: string;
+  /**
+   * Clerk's JWT public key in PEM form. Optional but recommended: when set,
+   * session verification is networkless. Without it, the signing key is fetched
+   * from Clerk's JWKS endpoint once per isolate.
+   */
+  CLERK_JWT_KEY?: string;
   /** Turnstile server-side secret. Required when REQUIRE_TURNSTILE === "true". */
   TURNSTILE_SECRET_KEY?: string;
-  /** HMAC key for session-token hashing. Required. At least 32 characters. */
-  SESSION_SECRET?: string;
-  /** WorkOS API key (`sk_...`). Doubles as the client secret on token exchange. */
-  WORKOS_API_KEY?: string;
+  /**
+   * TEMPORARY. Presenting this value in the X-Radar-Quota-Bypass header skips
+   * the daily scan limit, so the product can be exercised end to end without
+   * burning a real user's quota. Remove before public launch — see
+   * docs/DECISIONS/0007-temporary-quota-bypass.md.
+   */
+  QUOTA_BYPASS_TOKEN?: string;
 }
 
 export type Environment = 'production' | 'beta' | 'development';
@@ -42,4 +62,13 @@ export function environmentOf(env: Env): Environment {
 
 export function turnstileRequired(env: Env): boolean {
   return env.REQUIRE_TURNSTILE === 'true';
+}
+
+/** Hostname this deploy answers on. Used to route self-scans through SELF. */
+export function selfHost(env: Env): string | null {
+  try {
+    return new URL(env.PUBLIC_BASE_URL).host.toLowerCase();
+  } catch {
+    return null;
+  }
 }

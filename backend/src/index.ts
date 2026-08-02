@@ -14,10 +14,9 @@ import { logApiError, type LogContext } from './lib/log.js';
 import { toApiError } from './lib/errors.js';
 import { Router, type RequestContext } from './router.js';
 import { getMe } from './routes/account.js';
-import { handleCallback, signOut, startSignIn } from './routes/auth.js';
 import { getCatalogue, getHealth } from './routes/meta.js';
 import { plusStatus, reservePlus } from './routes/reservations.js';
-import { getScan, postScan } from './routes/scan.js';
+import { claimScans, getScan, postScan } from './routes/scan.js';
 import { createSite, deleteSite, listSites } from './routes/sites.js';
 
 export const router = new Router()
@@ -25,9 +24,7 @@ export const router = new Router()
   .get('/api/catalogue', getCatalogue)
   .post('/api/scan', postScan)
   .get('/api/scan/:id', getScan)
-  .get('/api/auth/start', startSignIn)
-  .get('/api/auth/callback', handleCallback)
-  .post('/api/auth/signout', signOut)
+  .post('/api/scans/claim', claimScans)
   .get('/api/me', getMe)
   .get('/api/sites', listSites)
   .post('/api/sites', createSite)

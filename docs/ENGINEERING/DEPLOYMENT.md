@@ -1,5 +1,5 @@
 ---
-updated: 2026-07-31
+updated: 2026-08-01
 owner: backend
 ---
 
@@ -134,15 +134,16 @@ undoes the change. D1 supports time-travel restore for genuine data loss — see
 
 Once, before this is really live:
 
-- [ ] `npm run db:migrate` — the schema does not exist in production yet
-- [ ] `npx wrangler secret put SESSION_SECRET`
-- [ ] `npx wrangler secret put WORKOS_CLIENT_ID` and `WORKOS_API_KEY`
-- [ ] Register `https://radar.hackthe.world/api/auth/callback` in the WorkOS dashboard
+- [x] `npm run db:migrate` — schema applied 2026-08-01
+- [ ] `npx wrangler secret put CLERK_SECRET_KEY`
+- [ ] `npx wrangler secret put CLERK_JWT_KEY` — optional, makes verification networkless
+- [ ] Set the `CLERK_PUBLISHABLE_KEY` var in `wrangler.toml` for the frontend
+- [ ] `npx wrangler secret put QUOTA_BYPASS_TOKEN` — temporary, see `DECISIONS/0007`
 - [ ] Confirm `GET /api/health` returns `{"status":"ok","database":"ok"}`
 - [ ] Create the Turnstile widget, set `TURNSTILE_SECRET_KEY`, then flip `REQUIRE_TURNSTILE`
 
-Until the first three are done, scanning works and sign-in returns a clean 500.
-That is the intended failure mode, not a bug.
+Until the Clerk secrets are set, scanning works and any request carrying a
+session token returns a clean 500. That is the intended failure mode, not a bug.
 
 ## Verifying a deploy
 

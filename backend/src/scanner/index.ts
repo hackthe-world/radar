@@ -14,6 +14,7 @@ import { checkCspPresent, checkCspStrength, resolveCsp } from './checks/csp-chec
 import { checkDirectoryListing, checkSecurityTxt, checkServerDisclosure } from './checks/disclosure.js';
 import { checkHsts, checkHttpRedirect, checkHttpsEnabled, checkRedirectChain } from './checks/transport.js';
 import { checkMixedContent, checkSubresourceIntegrity } from './checks/content.js';
+import { DIRECT_TRANSPORT, type Transport } from './fetcher.js';
 import { generateId } from '../lib/crypto.js';
 import { scoreFindings, summarise } from './scoring.js';
 import { detectTechnology } from './technology.js';
@@ -53,9 +54,13 @@ export function runChecks(context: ScanContext): Finding[] {
 }
 
 /** Build a full report for a validated target. Never throws on an unreachable site. */
-export async function runScan(target: ScanTarget, now: Date = new Date()): Promise<ScanReport> {
+export async function runScan(
+  target: ScanTarget,
+  now: Date = new Date(),
+  transport: Transport = DIRECT_TRANSPORT,
+): Promise<ScanReport> {
   const startedAt = Date.now();
-  const context = await collect(target);
+  const context = await collect(target, transport);
   const findings = runChecks(context);
 
   return {

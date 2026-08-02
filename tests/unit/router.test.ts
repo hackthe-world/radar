@@ -5,8 +5,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { ApiError } from '../../backend/src/lib/errors.js';
-import { safeReturnPath, parseOauthStateCookie } from '../../backend/src/lib/cookies.js';
+import { safeReturnPath } from '../../backend/src/lib/cookies.js';
 import { Router } from '../../backend/src/router.js';
+import { DIRECT_TRANSPORT, isSelfTarget } from '../../backend/src/scanner/fetcher.js';
 
 const ok = () => new Response('ok');
 
@@ -96,18 +97,28 @@ describe('safeReturnPath', () => {
   });
 });
 
-describe('oauth state cookie', () => {
-  it('splits the nonce from the return path', () => {
-    expect(parseOauthStateCookie('abc123./dashboard')).toEqual({ nonce: 'abc123', returnTo: '/dashboard' });
+describe('self-target detection', () => {
+  const transport = { selfHost: 'radar.hackthe.world', selfBinding: {} as Fetcher };
+
+  it('routes the deploy’s own hostname through the self binding', () => {
+    // Without this, a Worker fetching its own hostname bypasses itself, reaches
+    // a non-existent origin and returns 522 — so Radar graded an error page.
+    expect(isSelfTarget('https://radar.hackthe.world/', transport)).toBe(true);
+    expect(isSelfTarget('http://radar.hackthe.world/.well-known/security.txt', transport)).toBe(true);
   });
 
-  it('keeps dots inside the return path', () => {
-    expect(parseOauthStateCookie('abc./scan/a.b.c')).toEqual({ nonce: 'abc', returnTo: '/scan/a.b.c' });
+  it('leaves every other host on a direct fetch', () => {
+    expect(isSelfTarget('https://example.com/', transport)).toBe(false);
+    expect(isSelfTarget('https://evil-radar.hackthe.world/', transport)).toBe(false);
+    expect(isSelfTarget('https://radar.hackthe.world.evil.com/', transport)).toBe(false);
   });
 
-  it('rejects a malformed cookie', () => {
-    expect(parseOauthStateCookie(null)).toBeNull();
-    expect(parseOauthStateCookie('nodot')).toBeNull();
-    expect(parseOauthStateCookie('.leading')).toBeNull();
+  it('is inert when the binding or host is missing', () => {
+    expect(isSelfTarget('https://radar.hackthe.world/', DIRECT_TRANSPORT)).toBe(false);
+    expect(isSelfTarget('https://radar.hackthe.world/', { selfHost: 'radar.hackthe.world', selfBinding: null })).toBe(false);
+  });
+
+  it('does not throw on a malformed URL', () => {
+    expect(isSelfTarget('not a url', transport)).toBe(false);
   });
 });

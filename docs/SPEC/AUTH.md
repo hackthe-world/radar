@@ -1,5 +1,5 @@
 ---
-updated: 2026-07-31
+updated: 2026-08-01
 owner: backend
 ---
 
@@ -7,110 +7,101 @@ owner: backend
 
 ## Model
 
-**WorkOS owns identity. Radar owns the session.**
+**Clerk owns identity and the session. Radar owns entitlement.**
 
-WorkOS AuthKit handles sign-up, sign-in, password reset, email verification,
-OAuth providers and MFA. Radar renders no auth form and never sees a password.
-What Radar owns is the session that results: an opaque cookie backed by a D1 row.
+Clerk handles sign-up, sign-in, password reset, email verification, social
+providers and MFA, and it owns the session itself: ClerkJS sets a `__session`
+cookie on this origin containing a short-lived JWT.
 
-See `docs/DECISIONS/0003-workos-for-identity.md`.
+Radar's entire job is to verify that token and decide what the account may do.
+It issues no cookie, stores no session, and hosts no auth endpoint.
+
+See `docs/DECISIONS/0006-clerk-owns-the-session.md`.
 
 ## Roles
 
-There are none. Every account is a single user with a plan. Teams-tier roles and
-permissions are a future feature and no code anticipates them — inventing a role
-model before there is a team to model is how a permission system becomes wrong
-before it is used.
+There are none. Every account is a single user with a plan. Teams-tier roles are
+a future feature and no code anticipates them — inventing a role model before
+there is a team to model is how a permission system becomes wrong before it is
+used.
 
 | Actor | Is |
 |---|---|
-| Guest | No session. Effective plan `guest`. |
-| User | Valid session. Plan is `free`, `plus` or `team`. |
+| Guest | No valid token. Effective plan `guest`. |
+| User | Valid Clerk token. Plan is `free`, `plus` or `team`. |
 
 `plans.ts` is the only place a capability is decided. Routes ask
 `capabilitiesFor(actor.plan)`, never `if (plan === 'plus')`.
 
-## Flow
+## Verification
 
-```
-  browser                Radar Worker                 WorkOS
-     │                        │                          │
-     ├── GET /api/auth/start ─►│                          │
-     │                        │ set radar_oauth cookie   │
-     │◄──── 302 ──────────────┤ (nonce + returnTo)       │
-     ├──────────────────────────────────────────────────►│  AuthKit hosted UI
-     │                        │                          │  (password, OAuth, MFA)
-     │◄─────────────────── 302 with ?code&state ─────────┤
-     ├── GET /api/auth/callback ►                        │
-     │                        │ state == cookie nonce?   │
-     │                        ├── POST /authenticate ───►│
-     │                        │◄── user + access_token ──┤
-     │                        │ upsert user, create session
-     │◄──── 302 to returnTo ──┤ set radar_session cookie │
-```
+Every request that is not `/api/health` or `/api/catalogue` runs `resolveActor`:
 
-## Session rules
+1. Read the token — `Authorization: Bearer` first, then the `__session` cookie.
+2. Verify the RS256 signature.
+   - With `CLERK_JWT_KEY` set: **networkless**, against the PEM public key.
+   - Without it: against Clerk's JWKS, fetched once per isolate and cached by `kid`.
+3. Assert the claims: `alg` is RS256, `exp` is present and future, `nbf` has
+   passed, `sub` is present, and `azp` — when Clerk includes it — is one of our
+   own origins.
+4. Upsert the local `users` row keyed on `sub`.
 
-| Rule | Value |
-|---|---|
-| Cookie | `radar_session`, `HttpOnly`, `SameSite=Lax`, `Secure`, `Path=/` |
-| Lifetime | 30 days, absolute — no sliding renewal |
-| Storage | `sessions.id` is the HMAC of the token under `SESSION_SECRET` |
-| Validation | Every request that is not `/api/health` or `/api/catalogue` |
-| Expired or unknown | Treated as **no cookie** — the request continues as a guest |
+Clock skew tolerance is 5 seconds, matching Clerk's own SDK.
 
-That last rule matters: a stale tab can still run a public scan instead of
-hitting a 401 for something that does not need auth.
+### Why `azp` matters
 
-## Sign-out
+A single Clerk instance can serve several applications. Without the `azp` check,
+a token minted for a different one of them would authenticate here. The accepted
+list contains only `PUBLIC_BASE_URL`'s origin. Local development must set that
+variable to `http://localhost:8787`.
 
-`POST /api/auth/signout`:
+### Invalid token ≠ error
 
-1. Deletes the Radar session row
-2. Revokes the WorkOS session server-side (best effort — a failure is logged, not surfaced; the user is already signed out of Radar)
-3. Clears the cookie
-4. Returns `logoutUrl` so the browser can finish global sign-out
+An expired, malformed or foreign token is treated as **no token**: the request
+continues as a guest. A stale tab should still be able to run a public scan
+rather than hitting a 401 on something that never needed auth.
 
-## The `state` nonce
-
-The `radar_oauth` cookie holds `<nonce>.<returnTo>` and lives 15 minutes.
-
-- The `state` returned by AuthKit must equal the cookie nonce, compared in constant time. A mismatch is `?authError=state_mismatch`.
-- `returnTo` comes from **our own cookie**, not the query string, and is constrained by `safeReturnPath` to a same-origin path. Absolute and protocol-relative URLs are replaced with `/`.
-- `SameSite=Lax` is required. `Strict` would withhold the cookie on the callback, which is a cross-site top-level navigation, and sign-in would fail 100% of the time.
+A genuine outage is different. If Clerk is unreachable while fetching JWKS, that
+throws — silently downgrading a paying user to guest limits would be worse than
+a clear error.
 
 ## Account lifecycle
 
-**Created** on first successful sign-in. There is no separate registration step
-to keep in sync with sign-in.
+**Created** on the first request carrying a valid token for an unknown `sub`.
+There is no registration step to keep in sync with sign-in.
 
-**Updated** on every sign-in — email and name are refreshed from WorkOS, so a
-change there propagates without a sync job. `plan` is never touched by this;
-that is Radar's own state and WorkOS has no opinion on it.
+**Identified** by `clerk_user_id`. Email is a cached display value and must never
+decide who someone is — Clerk allows an address to move between users.
 
-**Identified** by `workos_user_id`. Email is a cached display value and must
-never be used to decide who someone is — WorkOS allows it to change.
+**Profile refresh.** The session token carries no email, so it is fetched from
+Clerk's Backend API when the row is created and at most once a day after that.
+The steady state costs one indexed D1 read and no network call. A failed lookup
+leaves the cached value alone rather than overwriting a good email with null.
 
-**Deleted:** cascades to sessions, scans and saved sites. No endpoint exposes
-this yet; it is a support action against D1.
+**Plan** is Radar's own state. Clerk never sets it, and a Clerk organization
+membership must not silently grant Plus.
+
+**Deleted** manually, cascading to scans and saved sites.
+
+## Sign-out
+
+Entirely client-side: Clerk's `signOut()`. Radar has no session to destroy, so
+there is no endpoint. The token stops verifying as soon as Clerk revokes it and
+its short lifetime expires.
 
 ## Guest scan claiming
 
-Someone scans as a guest, then signs in. The scan ids ride in the return path:
+Someone scans as a guest, then signs in. The frontend calls
+`POST /api/scans/claim` with the scan ids from that browser session.
 
-```
-/api/auth/start?returnTo=%2Fscan%2Fabc123%3Fclaim%3Dabc123
-```
-
-On callback, up to 20 ids are attached — but only rows where `user_id IS NULL`.
-A scan already owned by someone cannot be stolen by guessing its id. The worst
-case is claiming an unowned scan whose id you already knew, which is the same
-access a link already grants.
+Only rows where `user_id IS NULL` are claimable, so knowing an id cannot take a
+scan away from whoever already owns it. The worst case is claiming an unowned
+scan whose id you already knew — the same access the link already grants.
 
 ## What does not exist
 
 - Roles, permissions, organizations
+- Radar-issued sessions, cookies or signing secrets
 - API keys or machine authentication
-- Refresh-token rotation — Radar's session is its own, and WorkOS tokens are discarded after the exchange
-- "Remember me" — sessions are always 30 days
+- Auth endpoints of any kind
 - Account deletion via the UI

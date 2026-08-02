@@ -1,5 +1,5 @@
 ---
-updated: 2026-07-31
+updated: 2026-08-01
 owner: backend
 ---
 
@@ -71,18 +71,22 @@ joined string corrupts every cookie after the first.
 separately, and falls back to a single-element array. Never split a joined
 `set-cookie` string.
 
-## [2026-07-31] note: rotating `SESSION_SECRET` signs everyone out
-**Cause:** `sessions.id` is the HMAC of the cookie token under `SESSION_SECRET`.
-A new key makes every existing row unreachable.
-**Fix:** intended behaviour, and the right emergency response to a suspected
-session leak. Just know it before you rotate casually.
+## [2026-08-01] note: `PUBLIC_BASE_URL` is checked against Clerk's `azp` claim
+**Cause:** one Clerk instance can serve several apps, so Radar rejects any token
+whose `azp` is not one of its own origins. `PUBLIC_BASE_URL` supplies that list.
+**Fix:** if every signed-in request resolves to a guest and nothing in the code
+changed, compare `PUBLIC_BASE_URL` against the origin the browser is actually on.
+A `www.` prefix or a stray trailing slash is enough to reject everything.
+The same var also decides which host is "self" for scanning, so getting it wrong
+breaks two unrelated-looking things at once.
 
-## [2026-07-31] note: `PUBLIC_BASE_URL` must match the WorkOS redirect URI exactly
-**Cause:** the callback URI is built as `${PUBLIC_BASE_URL}/api/auth/callback`.
-WorkOS compares registered redirect URIs by exact string — a trailing slash, or
-`www.`, is a mismatch.
-**Fix:** if sign-in fails with `invalid_callback` and nothing in the code
-changed, compare the var against the WorkOS dashboard character by character.
+## [2026-08-01] note: superseded — the old WorkOS session notes
+**Cause:** Radar used to sign its own session cookie under `SESSION_SECRET`, and
+rotating it signed everyone out.
+**Fix:** no longer applicable. Clerk owns sessions; Radar signs nothing and has
+no `SESSION_SECRET`. Kept as a marker so an agent working from stale context does
+not go looking for a secret that was deliberately removed. See
+`docs/DECISIONS/0006-clerk-owns-the-session.md`.
 
 ## [2026-07-31] note: quota is D1, not KV, and that is deliberate
 **Cause:** KV is eventually consistent. A guest firing 20 parallel scans against

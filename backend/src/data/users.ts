@@ -1,46 +1,50 @@
 /**
  * `users` access. Every query lives here; routes never write SQL.
  *
- * A row is the Radar-side projection of a WorkOS identity. `workos_user_id` is
+ * A row is the Radar-side projection of a Clerk identity. `clerk_user_id` is
  * the join key — email is a cached display value and must never be used to
  * decide who someone is.
  */
 
+import type { Env } from '../env.js';
 import { generateId } from '../lib/crypto.js';
-import type { WorkOsUser } from '../lib/workos.js';
+import { clerkConfig, fetchUserProfile } from '../lib/clerk.js';
 import { accountPlanOrFree, type AccountPlan } from '../plans.js';
+
+/** Refresh the cached Clerk profile at most this often. */
+const PROFILE_REFRESH_SECONDS = 24 * 60 * 60;
 
 export interface UserRow {
   id: string;
-  workosUserId: string;
-  email: string;
+  clerkUserId: string;
+  email: string | null;
   name: string | null;
   plan: AccountPlan;
   createdAt: number;
-  lastLoginAt: number | null;
+  lastSeenAt: number | null;
 }
 
 interface RawUser {
   id: string;
-  workos_user_id: string;
-  email: string;
+  clerk_user_id: string;
+  email: string | null;
   name: string | null;
   plan: string;
   created_at: number;
-  last_login_at: number | null;
+  last_seen_at: number | null;
 }
 
-const SELECT_COLUMNS = 'id, workos_user_id, email, name, plan, created_at, last_login_at';
+const SELECT_COLUMNS = 'id, clerk_user_id, email, name, plan, created_at, last_seen_at';
 
 function toUser(row: RawUser): UserRow {
   return {
     id: row.id,
-    workosUserId: row.workos_user_id,
+    clerkUserId: row.clerk_user_id,
     email: row.email,
     name: row.name,
     plan: accountPlanOrFree(row.plan),
     createdAt: row.created_at,
-    lastLoginAt: row.last_login_at,
+    lastSeenAt: row.last_seen_at,
   };
 }
 
@@ -49,57 +53,57 @@ export async function findUserById(db: D1Database, id: string): Promise<UserRow 
   return row === null ? null : toUser(row);
 }
 
-export async function findUserByWorkOsId(db: D1Database, workosUserId: string): Promise<UserRow | null> {
+export async function findUserByClerkId(db: D1Database, clerkUserId: string): Promise<UserRow | null> {
   const row = await db
-    .prepare(`SELECT ${SELECT_COLUMNS} FROM users WHERE workos_user_id = ?1`)
-    .bind(workosUserId)
+    .prepare(`SELECT ${SELECT_COLUMNS} FROM users WHERE clerk_user_id = ?1`)
+    .bind(clerkUserId)
     .first<RawUser>();
   return row === null ? null : toUser(row);
 }
 
 /**
- * Create or refresh the local row for a WorkOS identity.
+ * Return the Radar account for a Clerk identity, creating it on first sight.
  *
- * Called on every successful sign-in, so email and name changes made in WorkOS
- * propagate without a separate sync job. The plan is never touched here —
- * that is Radar's own state and WorkOS has no opinion on it.
+ * The session token carries no email, so the profile is fetched from Clerk's
+ * Backend API when the row is created and at most once a day after that. The
+ * steady state — a signed-in user making requests — costs one indexed D1 read
+ * and no network call.
  */
-export async function upsertUserFromWorkOs(
-  db: D1Database,
-  workosUser: WorkOsUser,
-  now: number,
-): Promise<UserRow> {
-  const existing = await findUserByWorkOsId(db, workosUser.id);
+export async function upsertUserFromClerk(env: Env, clerkUserId: string, now: number): Promise<UserRow> {
+  const existing = await findUserByClerkId(env.DB, clerkUserId);
 
   if (existing !== null) {
-    if (existing.email !== workosUser.email || existing.name !== workosUser.name) {
-      await db
-        .prepare('UPDATE users SET email = ?2, name = ?3 WHERE id = ?1')
-        .bind(existing.id, workosUser.email, workosUser.name)
-        .run();
-    }
-    return { ...existing, email: workosUser.email, name: workosUser.name };
+    const stale = existing.lastSeenAt === null || now - existing.lastSeenAt > PROFILE_REFRESH_SECONDS;
+    if (!stale) return existing;
+
+    const profile = await fetchUserProfile(clerkConfig(env), clerkUserId);
+    // A failed lookup returns nulls; keep whatever is already cached rather
+    // than overwriting a good email with nothing.
+    const email = profile.email ?? existing.email;
+    const name = profile.name ?? existing.name;
+
+    await env.DB.prepare('UPDATE users SET email = ?2, name = ?3, last_seen_at = ?4 WHERE id = ?1')
+      .bind(existing.id, email, name, now)
+      .run();
+    return { ...existing, email, name, lastSeenAt: now };
   }
 
+  const profile = await fetchUserProfile(clerkConfig(env), clerkUserId);
   const id = generateId(16);
-  await db
-    .prepare(
-      `INSERT INTO users (id, workos_user_id, email, name, plan, created_at)
-       VALUES (?1, ?2, ?3, ?4, 'free', ?5)
-       ON CONFLICT (workos_user_id) DO NOTHING`,
-    )
-    .bind(id, workosUser.id, workosUser.email, workosUser.name, now)
+
+  await env.DB.prepare(
+    `INSERT INTO users (id, clerk_user_id, email, name, plan, created_at, last_seen_at)
+     VALUES (?1, ?2, ?3, ?4, 'free', ?5, ?5)
+     ON CONFLICT (clerk_user_id) DO NOTHING`,
+  )
+    .bind(id, clerkUserId, profile.email, profile.name, now)
     .run();
 
-  // ON CONFLICT means a concurrent callback may have won the race; re-read
+  // ON CONFLICT means a concurrent request may have won the race; re-read
   // rather than assume the insert applied.
-  const user = await findUserByWorkOsId(db, workosUser.id);
+  const user = await findUserByClerkId(env.DB, clerkUserId);
   if (user === null) {
-    throw new Error(`user row for WorkOS id ${workosUser.id} missing immediately after insert`);
+    throw new Error(`user row for Clerk id ${clerkUserId} missing immediately after insert`);
   }
   return user;
-}
-
-export async function recordLogin(db: D1Database, userId: string, now: number): Promise<void> {
-  await db.prepare('UPDATE users SET last_login_at = ?2 WHERE id = ?1').bind(userId, now).run();
 }

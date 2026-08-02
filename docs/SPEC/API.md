@@ -1,5 +1,5 @@
 ---
-updated: 2026-07-31
+updated: 2026-08-01
 owner: backend
 ---
 
@@ -15,7 +15,7 @@ CORS allowance, and no API key. The frontend and the API are one Worker.
 ## Conventions
 
 - Request and response bodies are JSON. `POST` requires `Content-Type: application/json`.
-- Authentication is the `radar_session` cookie, set by the sign-in flow. Send credentials
+- Authentication is Clerk's `__session` cookie, set by ClerkJS on this origin. Send credentials
   with every call: `fetch(url, { credentials: 'same-origin' })`.
 - Every response carries `X-Request-Id`. Quote it in a bug report.
 - Errors always have this shape:
@@ -33,7 +33,7 @@ Branch on `code`, never on `message`.
 |---|---|---|
 | `bad_request` | 400 | Malformed body or missing field. `field` names the culprit. |
 | `invalid_target` | 400 | The URL is not something Radar will scan. Show `message` under the input. |
-| `unauthorized` | 401 | No valid session. Send the user to `/api/auth/start`. |
+| `unauthorized` | 401 | No valid Clerk session. Open Clerk's sign-in. |
 | `not_found` | 404 | No such endpoint, report, or saved site. |
 | `method_not_allowed` | 405 | The endpoint exists but not with that verb. |
 | `report_expired` | 410 | The link was valid but has passed its expiry. Offer a re-scan. |
@@ -69,9 +69,15 @@ Run a scan. Works signed in or as a guest.
   "report": { /* ScanReport, redacted for the caller's plan — see below */ },
   "reportUrl": "https://radar.hackthe.world/scan/k3mq7xd9",
   "expiresAt": 1785000000,        // epoch seconds; null for Plus (permanent)
-  "quota": { "used": 3, "limit": 5, "remaining": 2, "resetsAt": 1784995200 }
+  "quota": { "used": 3, "limit": 5, "remaining": 2, "resetsAt": 1784995200, "bypassed": false }
 }
 ```
+
+**Quota bypass (temporary).** Sending `X-Radar-Quota-Bypass: <token>` skips the
+daily limit. It exists so the product can be exercised end to end during
+prototyping without locking the operator out. `quota.bypassed` reports when it
+was used. This is removed before public launch — see
+`docs/DECISIONS/0007-temporary-quota-bypass.md`.
 
 Takes anywhere from ~50ms to 12 seconds depending on how far the target is from
 Cloudflare's edge. Show progress; do not let the user think it hung.
@@ -164,45 +170,34 @@ user knows what they are missing.
 
 ## Authentication
 
-Sign-in is WorkOS AuthKit. Radar renders no sign-in form and never sees a
-password.
+**Clerk owns the session. There are no auth endpoints on this API.**
 
-### GET /api/auth/start
+The frontend mounts Clerk's components; Clerk sets a `__session` cookie on this
+origin, and every API call carries it automatically. The Worker verifies that
+token per request. Radar issues no cookie of its own, so there is nothing to
+sign in to, call back to, or sign out of on the backend.
 
-Redirects (302) to AuthKit. Link to it directly — no JavaScript needed.
+- **Sign in / sign up / sign out** — Clerk's components and `signOut()`. Nothing to call here.
+- **Sending the session** — `credentials: 'same-origin'` on every fetch. That is the whole integration.
+- **Explicit token** — `Authorization: Bearer <await getToken()>` also works, for calls where the cookie is not available.
 
-| Query param | Notes |
-|---|---|
-| `returnTo` | Same-origin path to land on afterwards. Absolute URLs are rejected and replaced with `/`. |
-| `screenHint` | `sign-in` (default) or `sign-up`. |
-| `email` | Prefills the address field. |
+An expired or invalid token is treated as **no token**: the request proceeds as
+a guest rather than returning 401. A stale tab can still run a public scan.
 
-```html
-<a href="/api/auth/start?returnTo=/dashboard">Sign in</a>
-```
+### POST /api/scans/claim
 
-To attach guest scans to the new account, put their ids in the return path:
-`?returnTo=/scan/k3mq7xd9%3Fclaim%3Dk3mq7xd9,p8xw2ab1`.
-
-### GET /api/auth/callback
-
-AuthKit redirects here. The Worker exchanges the code, opens a session, and
-302s to `returnTo`. The frontend never calls this itself.
-
-On failure it redirects to `/?authError=<reason>` — `provider_error`,
-`invalid_callback`, `state_mismatch`, `expired_code`, `signin_failed`. Render a
-short message and a retry link; do not show the raw code.
-
-### POST /api/auth/signout
-
-Ends the Radar session and revokes the WorkOS one.
+Attach guest scans to the account that just signed in. Requires a session.
 
 ```jsonc
-{ "signedOut": true, "logoutUrl": "https://api.workos.com/user_management/sessions/logout?…" }
+// request
+{ "scanIds": ["k3mq7xd9", "p8xw2ab1"] }
+// response
+{ "claimed": 2, "requested": 2 }
 ```
 
-If `logoutUrl` is present, navigate to it to finish global sign-out. If it is
-`null`, the user is already fully signed out.
+Call this right after Clerk reports a sign-in, with the scan ids the browser
+ran while signed out. Only unowned scans are claimable, so `claimed` may be
+lower than `requested` — that is not an error.
 
 ---
 
@@ -315,6 +310,7 @@ there is only one copy of the numbers.
 ```jsonc
 {
   "engineVersion": "1.0.0",
+  "clerk": { "publishableKey": "pk_test_…" },
   "scoring": {
     "baseMax": 100, "bonusMax": 5, "max": 105,
     "checks": [{ "id": "https_enabled", "points": 5 }, …],
@@ -324,3 +320,6 @@ there is only one copy of the numbers.
   "plans": [{ "plan": "guest", "capabilities": { … } }, …]
 }
 ```
+
+`clerk.publishableKey` is `null` until Clerk is configured. It is public
+configuration, not a secret; the frontend uses it to initialize ClerkJS.
