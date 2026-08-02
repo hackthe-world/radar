@@ -1,0 +1,13 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import homeContent from "../../../content/home.json";
+---
+
+<BaseLayout>
+  <main id="main" tabindex="-1"></main>
+</BaseLayout>
+
+<script is:inline define:vars={{ homeContent }}>
+  window.__RADAR_HOME_CONTENT__ = homeContent;
+</script>
+<script is:inline type="module" src="/app.js"></script>
