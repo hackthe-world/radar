@@ -7,24 +7,27 @@ owner: backend
 
 ## How Radar deploys
 
-**Push to `master` deploys production. So does a push to any other branch — and
-that is a trap, not a feature.**
+**Push to `master` deploys production. Nothing else does.**
 
 Cloudflare Workers Builds is connected to `hackthe-world/radar`. It has two
-triggers:
+triggers, and they do different things:
 
-| Trigger | Branches | Deploys to |
+| Trigger | Branches | Result |
 |---|---|---|
-| Deploy default branch | `master` | production Worker |
-| **Deploy non-production branches** | `*` (everything else) | **the same production Worker** |
+| Deploy default branch | `master` | **deploys** — production traffic moves |
+| Deploy non-production branches | everything else | **uploads a preview version** — no traffic moves |
 
-The second one is on. On 2026-08-02 it meant production was running
-`claude/frontend-radar` while `master` sat six commits behind, and every
-sign-in failed because the Clerk backend had never actually been deployed.
-See `GOTCHAS.md`.
+A branch push is safe. What is *not* safe is anything that promotes "the latest
+uploaded version", because the latest upload is usually a preview from a branch.
 
-Until that trigger is turned off or pointed at a separate Worker, treat every
-branch push as a production deploy.
+> **Setting a secret or variable in the Cloudflare dashboard is exactly that.**
+> It creates a new version to carry the binding, built from the most recent
+> upload — and deploys it. On 2026-08-02 that shipped `claude/frontend-radar` to
+> production and broke sign-in for a day. See `GOTCHAS.md`.
+
+Use `npx wrangler secret put`, which attaches the secret to the current
+deployment rather than promoting a preview. If you do use the dashboard, push
+`master` immediately afterwards.
 
 Nobody runs `wrangler deploy` by hand against production. If you find yourself
 about to, stop — the deployed state must be explainable from git, and a manual
@@ -53,9 +56,7 @@ decided this on 2026-08-01 — there is no production traffic to protect yet, an
 a review gate between an agent and a site with no users costs more than it
 saves. Agents commit to `master` and push.
 
-The moment Radar has real users, restore the gate below and turn off the
-non-production-branch deploy trigger in the same change. They are the same
-decision: one says who may release, the other decides what a release *is*.
+The moment Radar has real users, restore the gate below.
 
 ```
 claude/<task>  →  PR into beta  →  reviewer agent  →  merge to beta

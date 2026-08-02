@@ -70,6 +70,37 @@ export function clerkConfig(env: {
   };
 }
 
+/**
+ * The origin ClerkJS loads from, decoded from the publishable key.
+ *
+ * A publishable key is `pk_(live|test)_<base64url of "<host>$">`. The frontend
+ * derives the same host to build its script URL; the CSP has to allow exactly
+ * that host, so both read it from the one value rather than hardcoding a
+ * domain that a Clerk instance change would quietly invalidate.
+ *
+ * Returns null when the key is absent or malformed — the caller then emits a
+ * policy with no Clerk origin, which is correct for a deploy without sign-in.
+ */
+export function clerkFrontendOrigin(env: { CLERK_PUBLISHABLE_KEY?: string }): string | null {
+  const key = env.CLERK_PUBLISHABLE_KEY;
+  if (key === undefined || key === '') return null;
+
+  const encoded = key.split('_')[2];
+  if (encoded === undefined || encoded === '') return null;
+
+  try {
+    const decoded = atob(encoded.replace(/-/g, '+').replace(/_/g, '/'));
+    // Clerk terminates the host with "$".
+    const host = decoded.endsWith('$') ? decoded.slice(0, -1) : decoded;
+    // A CSP source must be a bare host. Anything with a slash, a space or a
+    // scheme is not one, and injecting it would corrupt the whole policy.
+    if (host === '' || !/^[a-z0-9.-]+$/i.test(host)) return null;
+    return `https://${host}`;
+  } catch {
+    return null;
+  }
+}
+
 // --- JWT plumbing ----------------------------------------------------------
 
 function base64UrlToBytes(value: string): Uint8Array {
