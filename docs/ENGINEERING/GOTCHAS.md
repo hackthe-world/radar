@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-01
+updated: 2026-08-02
 owner: backend
 ---
 
@@ -105,18 +105,20 @@ only if the site is meant to be private.
 nasty — a health check that only asserts `200` passes happily while the product
 is unreachable. Assert on the body, not the status.
 
-## [2026-08-01] medium: Radar cannot scan its own hostname
+## [2026-08-01] medium: Radar cannot scan its own hostname — RESOLVED 2026-08-02
 **Cause:** a Worker fetching a URL on its own route loops back into itself.
 Cloudflare terminates it and returns **HTTP 522 with a `text/plain` body**, so
 the scan grades an error page. The first production self-scan reported 39/F for
 a site that was serving fine.
-**Fix:** partially mitigated — a 5xx response now adds a note to `meta.notes`
-saying the findings describe an error page, so the report is honest instead of
-confidently wrong. It cannot be fixed properly from inside the Worker.
-**Consequence for dogfooding:** `docs/SPEC/QUALITY.md` says Radar must score A or
-better on its own scan. That check has to be run from **outside** the Worker —
-an external HTTP client, or a second Worker on a different route. Do not use
-`POST /api/scan` against `radar.hackthe.world` and believe the answer.
+**Fix:** a service binding pointing at this same Worker (`SELF` in
+`wrangler.toml`). `scanner/fetcher.ts` routes any target on
+`PUBLIC_BASE_URL`'s host through it instead of the network. Verified in
+production 2026-08-02: `radar.hackthe.world` scans clean at **100/105, grade S**.
+**Residual, and it is permanent:** the binding reaches the Worker directly, so
+the Cloudflare edge is not in the path. Anything the edge adds is invisible to a
+self-scan — which costs the `http_to_https` 5 points, since the http→https
+redirect happens at the edge. `meta.notes` says so on every self-scan. A
+self-scan is therefore a floor on Radar's real score, never a ceiling.
 
 ## [2026-08-01] high: `/api/health` reported "ok" against a schema-less database
 **Cause:** the check was `SELECT 1`, which succeeds on an empty D1 database.
