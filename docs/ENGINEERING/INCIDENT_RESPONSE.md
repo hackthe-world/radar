@@ -1,5 +1,5 @@
 ---
-updated: 2026-07-31
+updated: 2026-08-01
 owner: backend
 ---
 
@@ -51,23 +51,30 @@ down rather than serving scans nobody can share.
 
 ## Nobody can sign in
 
-Scanning is unaffected — guests never touch WorkOS. Work through:
+Scanning is unaffected — guests never touch Clerk. Work through:
 
-1. `WORKOS_CLIENT_ID` and `WORKOS_API_KEY` set? A missing secret returns 500 from `/api/auth/start`.
-2. Does `${PUBLIC_BASE_URL}/api/auth/callback` **exactly** match a redirect URI in the WorkOS dashboard? A trailing slash breaks it. Symptom: `?authError=invalid_callback`.
-3. `?authError=state_mismatch` → the `radar_oauth` cookie is not surviving the redirect. Check that `SameSite=Lax` was not changed to `Strict`; the callback is a cross-site top-level navigation and `Strict` withholds the cookie.
-4. WorkOS status page.
+1. Is at least one of `CLERK_SECRET_KEY` or `CLERK_JWT_KEY` set? With neither,
+   any valid-looking token 500s. The secret is still needed to cache profile
+   email and name.
+2. Does `PUBLIC_BASE_URL` match the origin the browser is actually on? Clerk's `azp` claim is checked against it, so a mismatch rejects every token. This is the most likely cause.
+3. If `CLERK_JWT_KEY` is set, did Clerk rotate its signing key? A rotated key
+   makes every signature fail. Unset `CLERK_JWT_KEY` to fall back to JWKS via
+   `CLERK_SECRET_KEY`, then paste the new PEM.
+4. Is the Clerk instance the frontend uses the same one the secret key belongs to? A `pk_test_` frontend against an `sk_live_` backend fails every time.
+5. Clerk status page.
+
+Signed-in users do not lose access during a brief Clerk outage as long as
+`CLERK_JWT_KEY` is set — verification is networkless.
 
 ## Suspected session compromise
 
-Rotating the signing key invalidates every session at once, because session rows
-are keyed by the HMAC of the cookie token:
+Radar owns no sessions, so the lever is Clerk's: revoke the session, or all of a
+user's sessions, from the Clerk dashboard. It takes effect as soon as the current
+short-lived token expires.
 
-```bash
-npx wrangler secret put SESSION_SECRET     # a new 32+ character value
-```
-
-Everyone is signed out immediately. Then find out how the leak happened.
+If Clerk's signing key itself is suspected, rotate it in Clerk, then update
+`CLERK_JWT_KEY` — or unset it, so verification falls back to JWKS and picks up
+the new key automatically.
 
 ## Radar is being abused as a scanning proxy
 

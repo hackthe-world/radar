@@ -82,7 +82,7 @@ Comment the **why**, never the what. `// increment the counter` above
 // reverse order would leave a race open between the read and the write.
 
 // The signature is deliberately not verified: this token arrived in the body of
-// a TLS request Radar made directly to api.workos.com using its own API key.
+// a TLS request Radar made directly to api.clerk.com using its own API key.
 ```
 
 If a decision took thought, the next reader deserves the reasoning. If it was
@@ -99,7 +99,7 @@ Workers, not Node. Before using an API, confirm it exists here.
 ## Dependencies
 
 Runtime dependencies: **zero**. The router is 90 lines because a routing library
-would be more code than the 13-entry table it manages. WorkOS is three HTTP
+would be more code than the 13-entry table it manages. Clerk is two HTTP
 calls, not an SDK that expects Node built-ins.
 
 Adding a runtime dependency needs a `DECISIONS/` entry. Adding a dev dependency

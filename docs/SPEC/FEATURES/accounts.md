@@ -1,5 +1,5 @@
 ---
-updated: 2026-07-31
+updated: 2026-08-01
 owner: backend
 tests:
   - tests/unit/router.test.ts
@@ -16,17 +16,17 @@ Sign-in must be so cheap that it never competes with running a scan.
 
 ## Requirements
 
-1. Sign-in is WorkOS AuthKit. Radar renders no auth form and never handles a password.
-2. An account is created on first successful sign-in — no separate registration step.
-3. Identity is `workos_user_id`. Email is a cached display value and never decides who someone is.
-4. Email and name refresh from WorkOS on every sign-in.
-5. Radar issues its own opaque session cookie; WorkOS tokens are never stored or sent to the browser.
-6. Sessions last 30 days, absolute, and the row id is the HMAC of the cookie token.
-7. An expired or unknown session is treated as no session — the request continues as a guest.
-8. Sign-out ends both the Radar session and the WorkOS one.
-9. `GET /api/me` returns plan, capabilities, quota, recent scans and saved sites in **one** request.
-10. `returnTo` is constrained to a same-origin path.
-11. Guest scans can be attached to an account at sign-in, but only rows with no owner.
+1. Sign-in is Clerk. Radar renders no auth form and never handles a password.
+2. Clerk owns the session too: Radar stores none, signs none, and exposes no auth endpoint.
+3. An account row is created on the first request carrying a valid token for an unknown user — no separate registration step.
+4. Identity is `clerk_user_id`. Email is a cached display value and never decides who someone is.
+5. Every request verifies the token's signature, `exp`, `nbf`, `sub` and `azp`.
+6. Verification is networkless when `CLERK_JWT_KEY` is set; otherwise JWKS is fetched once per isolate.
+7. An expired, malformed or foreign token is treated as **no token** — the request continues as a guest.
+8. A Clerk outage during a JWKS fetch throws rather than silently downgrading a paying user to guest limits.
+9. Email and name refresh from Clerk at most once a day; a failed lookup keeps the cached value.
+10. `GET /api/me` returns plan, capabilities, quota, recent scans and saved sites in **one** request.
+11. `POST /api/scans/claim` attaches guest scans to an account, but only rows with no owner.
 
 ## Non-goals
 
@@ -38,10 +38,10 @@ Sign-in must be so cheap that it never competes with running a scan.
 ## Acceptance
 
 - [x] `safeReturnPath` rejects absolute and protocol-relative URLs — `router.test.ts`
-- [x] The OAuth state cookie parses correctly, including dots in the return path — `router.test.ts`
 - [x] `capabilities` drives limits rather than the plan name — `plans.test.ts`
-- [ ] A session survives a round trip and expires on schedule — **needs an integration test against D1**
-- [ ] Sign-in twice with the same WorkOS id produces one `users` row — **needs an integration test against D1**
+- [ ] A tampered or expired token resolves to a guest, not a 401 — **needs an integration test**
+- [ ] A token with a foreign `azp` is rejected — **needs an integration test**
+- [ ] Two concurrent first requests for the same Clerk id produce one `users` row — **needs an integration test against D1**
 - [ ] Claiming cannot steal a scan that already has an owner — **needs an integration test against D1**
 
 ## Notes

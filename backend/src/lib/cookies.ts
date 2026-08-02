@@ -1,15 +1,13 @@
 /**
- * Cookie handling.
+ * Cookie reading.
  *
- * Two cookies exist:
- *   radar_session — opaque session token. All authority lives in the `sessions`
- *                   row it points at; the cookie itself asserts nothing.
- *   radar_oauth   — short-lived CSRF nonce plus the post-sign-in destination,
- *                   set before redirecting to AuthKit and cleared on callback.
+ * Radar sets no cookies. Clerk owns the session and sets `__session` itself on
+ * the same origin; this Worker only reads it. There is nothing here to sign,
+ * expire or rotate — that is the whole point of letting Clerk own sessions.
  */
 
-export const SESSION_COOKIE = 'radar_session';
-export const OAUTH_STATE_COOKIE = 'radar_oauth';
+/** Set by ClerkJS on the same origin. Contains the session JWT. */
+export const CLERK_SESSION_COOKIE = '__session';
 
 export function readCookie(request: Request, name: string): string | null {
   const header = request.headers.get('Cookie');
@@ -24,58 +22,12 @@ export function readCookie(request: Request, name: string): string | null {
   return null;
 }
 
-function serialise(name: string, value: string, attributes: string[]): string {
-  return [`${name}=${encodeURIComponent(value)}`, ...attributes].join('; ');
-}
-
-export function sessionCookie(token: string, maxAgeSeconds: number, secure: boolean): string {
-  const attributes = ['Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeSeconds}`];
-  if (secure) attributes.push('Secure');
-  return serialise(SESSION_COOKIE, token, attributes);
-}
-
-export function clearedSessionCookie(secure: boolean): string {
-  const attributes = ['Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
-  if (secure) attributes.push('Secure');
-  return serialise(SESSION_COOKIE, '', attributes);
-}
-
 /**
- * The OAuth state cookie holds `<nonce>.<returnTo>`.
+ * Constrain a post-sign-in destination to a path on this site.
  *
- * SameSite=Lax is required, not incidental: the callback arrives as a
- * cross-site top-level GET redirect from AuthKit, and SameSite=Strict would
- * withhold the cookie on exactly that request.
- */
-export function oauthStateCookie(nonce: string, returnTo: string, maxAgeSeconds: number, secure: boolean): string {
-  const attributes = ['Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeSeconds}`];
-  if (secure) attributes.push('Secure');
-  return serialise(OAUTH_STATE_COOKIE, `${nonce}.${returnTo}`, attributes);
-}
-
-export function clearedOauthStateCookie(secure: boolean): string {
-  const attributes = ['Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
-  if (secure) attributes.push('Secure');
-  return serialise(OAUTH_STATE_COOKIE, '', attributes);
-}
-
-export interface OauthState {
-  nonce: string;
-  returnTo: string;
-}
-
-export function parseOauthStateCookie(raw: string | null): OauthState | null {
-  if (raw === null) return null;
-  const separator = raw.indexOf('.');
-  if (separator <= 0) return null;
-  return { nonce: raw.slice(0, separator), returnTo: raw.slice(separator + 1) };
-}
-
-/**
- * Constrain the post-sign-in destination to a path on this site.
- *
- * Without this the `returnTo` parameter is an open redirect, and an open
- * redirect on the sign-in route is how phishing links borrow your domain.
+ * Clerk handles the sign-in redirect itself, but any endpoint that echoes a
+ * caller-supplied path is an open redirect waiting to happen, so the guard
+ * stays available.
  */
 export function safeReturnPath(candidate: string | null): string {
   if (candidate === null || candidate === '') return '/';
