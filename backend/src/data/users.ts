@@ -69,12 +69,25 @@ export async function findUserByClerkId(db: D1Database, clerkUserId: string): Pr
  * steady state — a signed-in user making requests — costs one indexed D1 read
  * and no network call.
  */
-export async function upsertUserFromClerk(env: Env, clerkUserId: string, now: number): Promise<UserRow> {
+export interface UpsertResult {
+  user: UserRow;
+  /**
+   * True on the one request where the Radar account came into existence.
+   *
+   * This is the only place a sign-up is observable. Clerk owns the session, so
+   * there is no "register" endpoint to instrument, and `/api/me` cannot tell a
+   * new account from an old one. Whoever calls this is holding the single
+   * moment where `signin_completed` is a fact rather than a guess.
+   */
+  created: boolean;
+}
+
+export async function upsertUserFromClerk(env: Env, clerkUserId: string, now: number): Promise<UpsertResult> {
   const existing = await findUserByClerkId(env.DB, clerkUserId);
 
   if (existing !== null) {
     const stale = existing.lastSeenAt === null || now - existing.lastSeenAt > PROFILE_REFRESH_SECONDS;
-    if (!stale) return existing;
+    if (!stale) return { user: existing, created: false };
 
     const profile = await fetchUserProfile(clerkConfig(env), clerkUserId);
     // A failed lookup returns nulls; keep whatever is already cached rather
@@ -85,13 +98,13 @@ export async function upsertUserFromClerk(env: Env, clerkUserId: string, now: nu
     await env.DB.prepare('UPDATE users SET email = ?2, name = ?3, last_seen_at = ?4 WHERE id = ?1')
       .bind(existing.id, email, name, now)
       .run();
-    return { ...existing, email, name, lastSeenAt: now };
+    return { user: { ...existing, email, name, lastSeenAt: now }, created: false };
   }
 
   const profile = await fetchUserProfile(clerkConfig(env), clerkUserId);
   const id = generateId(16);
 
-  await env.DB.prepare(
+  const insert = await env.DB.prepare(
     `INSERT INTO users (id, clerk_user_id, email, name, plan, created_at, last_seen_at)
      VALUES (?1, ?2, ?3, ?4, 'free', ?5, ?5)
      ON CONFLICT (clerk_user_id) DO NOTHING`,
@@ -105,5 +118,7 @@ export async function upsertUserFromClerk(env: Env, clerkUserId: string, now: nu
   if (user === null) {
     throw new Error(`user row for Clerk id ${clerkUserId} missing immediately after insert`);
   }
-  return user;
+  // `changes` distinguishes the request that created the row from the one that
+  // lost the race to it. Both return the same user; only one is a sign-up.
+  return { user, created: (insert.meta?.changes ?? 0) > 0 };
 }

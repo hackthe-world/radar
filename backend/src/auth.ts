@@ -23,9 +23,17 @@ export interface Actor {
   plan: Plan;
   /** Clerk session id, when the token carried one. */
   clerkSessionId: string | null;
+  /**
+   * True on the single request that created this Radar account.
+   *
+   * Clerk owns registration, so there is no sign-up endpoint of Radar's own to
+   * instrument. This flag is the only moment a new account is observable, and
+   * `index.ts` turns it into exactly one `signin_completed` event.
+   */
+  justCreated: boolean;
 }
 
-export const GUEST_ACTOR: Actor = { user: null, plan: 'guest', clerkSessionId: null };
+export const GUEST_ACTOR: Actor = { user: null, plan: 'guest', clerkSessionId: null, justCreated: false };
 
 /**
  * Pull the Clerk session token off a request.
@@ -70,8 +78,8 @@ export async function resolveActor(request: Request, env: Env, nowMs: number): P
     throw thrown;
   }
 
-  const user = await upsertUserFromClerk(env, session.userId, Math.floor(nowMs / 1000));
-  return { user, plan: user.plan, clerkSessionId: session.sessionId };
+  const { user, created } = await upsertUserFromClerk(env, session.userId, Math.floor(nowMs / 1000));
+  return { user, plan: user.plan, clerkSessionId: session.sessionId, justCreated: created };
 }
 
 export function requireUser(actor: Actor): UserRow {

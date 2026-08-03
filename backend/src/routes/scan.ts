@@ -10,8 +10,9 @@ import { requireUser } from '../auth.js';
 import { consumeQuota, readQuota, refundQuota, subjectKey } from '../data/quota.js';
 import { claimScansForUser, findScan, insertScan } from '../data/scans.js';
 import { selfHost } from '../env.js';
-import { ApiError } from '../lib/errors.js';
+import { ApiError, toApiError } from '../lib/errors.js';
 import { clientIp, json, readJsonObject } from '../lib/http.js';
+import { track } from '../track.js';
 import { logInfo, logWarn } from '../lib/log.js';
 import { optionalString, requireString } from '../lib/validate.js';
 import { capabilitiesFor } from '../plans.js';
@@ -50,32 +51,59 @@ function transportFor(context: RequestContext): Transport {
   return { selfHost: selfHost(context.env), selfBinding: context.env.SELF ?? null };
 }
 
+/**
+ * Everything that can turn a scan attempt away, recorded with the reason.
+ *
+ * The gap between `scan_started` (reported by the page on submit) and
+ * `scan_completed` is only interpretable if the refusals in between are counted
+ * too — otherwise a wall of guests hitting the daily limit looks identical to a
+ * wall of people losing interest. The error code is reused verbatim as the
+ * reason so a new failure mode appears in the numbers without anyone
+ * remembering to add it here.
+ */
+async function blockable<T>(context: RequestContext, work: () => Promise<T> | T): Promise<T> {
+  try {
+    return await work();
+  } catch (thrown) {
+    track(context, [{ name: 'scan_blocked', props: { reason: toApiError(thrown).code, plan: context.actor.plan } }]);
+    throw thrown;
+  }
+}
+
 export async function postScan(context: RequestContext): Promise<Response> {
   const { request, env, actor, now, log } = context;
   const body = await readJsonObject(request);
-
-  // Validate the target before spending quota — a typo should not cost a scan.
-  const target = parseScanTarget(requireString(body, 'url', { max: 255 }));
-  const turnstileToken = optionalString(body, 'turnstileToken', { max: 4096 });
   const ip = clientIp(request);
 
-  if (actor.user === null) {
-    await verifyTurnstile(env, turnstileToken, ip);
-  }
+  const { target, quota, bypass } = await blockable(context, async () => {
+    // Validate the target before spending quota — a typo should not cost a scan.
+    const parsed = parseScanTarget(requireString(body, 'url', { max: 255 }));
+    const turnstileToken = optionalString(body, 'turnstileToken', { max: 4096 });
+
+    if (actor.user === null) {
+      await verifyTurnstile(env, turnstileToken, ip);
+    }
+
+    const key = subjectKey({ userId: actor.user?.id ?? null, ip });
+    const skipQuota = bypassesQuota(context);
+    const state = skipQuota
+      ? await readQuota(env.DB, key, actor.plan, now)
+      : await consumeQuota(env.DB, key, actor.plan, now);
+
+    if (!skipQuota && 'allowed' in state && !state.allowed) {
+      throw new ApiError(
+        'quota_exceeded',
+        actor.user === null
+          ? `Guest scans are limited to ${state.limit} per day. Create a free account for more.`
+          : `You have used all ${state.limit} scans on your plan today.`,
+        { details: { limit: state.limit, resetsAt: state.resetsAt, plan: actor.plan } },
+      );
+    }
+
+    return { target: parsed, quota: state, bypass: skipQuota };
+  });
 
   const key = subjectKey({ userId: actor.user?.id ?? null, ip });
-  const bypass = bypassesQuota(context);
-  const quota = bypass ? await readQuota(env.DB, key, actor.plan, now) : await consumeQuota(env.DB, key, actor.plan, now);
-
-  if (!bypass && 'allowed' in quota && !quota.allowed) {
-    throw new ApiError(
-      'quota_exceeded',
-      actor.user === null
-        ? `Guest scans are limited to ${quota.limit} per day. Create a free account for more.`
-        : `You have used all ${quota.limit} scans on your plan today.`,
-      { details: { limit: quota.limit, resetsAt: quota.resetsAt, plan: actor.plan } },
-    );
-  }
 
   let report;
   try {
@@ -88,6 +116,7 @@ export async function postScan(context: RequestContext): Promise<Response> {
         logWarn(log, 'quota_refund_failed', { subjectKey: key });
       });
     }
+    track(context, [{ name: 'scan_blocked', props: { reason: 'scan_failed', plan: actor.plan } }]);
     throw new ApiError('scan_failed', 'The scan could not be completed. Please try again.', { internal: cause });
   }
 
@@ -108,6 +137,23 @@ export async function postScan(context: RequestContext): Promise<Response> {
     authenticated: actor.user !== null,
     quotaBypassed: bypass,
   });
+
+  // The scanned host is deliberately absent. It is in `scans` where it belongs,
+  // tied to a scan someone asked for; in the analytics table it would be a list
+  // of other people's infrastructure. `reachable` carries the same signal for
+  // health purposes without naming anyone — see docs/INTENT/METRICS.md.
+  track(context, [
+    {
+      name: 'scan_completed',
+      props: {
+        grade: report.score.grade,
+        score: report.score.total,
+        duration_ms: report.durationMs,
+        plan: actor.plan,
+        reachable: report.meta.httpStatus !== null,
+      },
+    },
+  ]);
 
   return json(
     {
@@ -139,6 +185,10 @@ export async function getScan(context: RequestContext): Promise<Response> {
     throw new ApiError('not_found', 'That report does not exist.');
   }
   if (lookup.outcome === 'expired') {
+    // Worth counting on its own: a rising expired-link rate means people are
+    // coming back to reports after the window, which is an argument for longer
+    // links rather than a bug.
+    track(context, [{ name: 'report_expired_hit', props: { plan: actor.plan } }]);
     throw new ApiError('report_expired', 'This report link has expired. Run the scan again to get a fresh one.', {
       details: { expiredAt: lookup.expiredAt },
     });
@@ -150,13 +200,30 @@ export async function getScan(context: RequestContext): Promise<Response> {
   // A scan that belongs to an account is read at that account's plan when its
   // owner is asking, so an upgrade retroactively reveals detail.
   const viewerPlan = scan.userId !== null && scan.userId === actor.user?.id ? actor.plan : 'guest';
+  const isOwner = scan.userId !== null && scan.userId === actor.user?.id;
+
+  // The north star in docs/INTENT/METRICS.md is "scans that produce a shared or
+  // saved report", and `is_owner` is the half of it that can be measured without
+  // asking the browser anything: a report opened by someone who is not the
+  // scanner is a link that travelled.
+  track(context, [
+    {
+      name: 'report_viewed',
+      surface: 'scan',
+      props: {
+        is_owner: isOwner,
+        plan: actor.plan,
+        age_hours: Math.round(((Math.floor(now.getTime() / 1000) - scan.createdAt) / 3600) * 10) / 10,
+      },
+    },
+  ]);
 
   return json({
     report: redactForPlan(scan.report, viewerPlan),
     reportUrl: `${env.PUBLIC_BASE_URL}/scan/${scan.id}`,
     createdAt: scan.createdAt,
     expiresAt: scan.expiresAt,
-    isOwner: scan.userId !== null && scan.userId === actor.user?.id,
+    isOwner,
     permanent: capabilitiesFor(viewerPlan).reportTtlHours === null,
   });
 }

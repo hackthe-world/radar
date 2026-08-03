@@ -58,8 +58,14 @@ export function routeFor(pathname) {
   if (scan) return { name: "scan", id: scan[1] };
   if (pathname === "/account" || pathname === "/account/") return { name: "account" };
   if (pathname === "/plus" || pathname === "/plus/") return { name: "plus" };
+  if (pathname === "/admin" || pathname === "/admin/") return { name: "admin" };
   if (pathname === "/" || pathname === "") return { name: "home" };
   return { name: "not-found" };
+}
+
+/** The current route name, used as the `surface` on every event. */
+function currentSurface() {
+  return routeFor(location.pathname).name;
 }
 
 export function formatDate(epochSeconds) {
@@ -99,6 +105,67 @@ async function api(path, options = {}) {
 function getCatalogue() {
   cataloguePromise ||= api("/api/catalogue");
   return cataloguePromise;
+}
+
+// --- Analytics -------------------------------------------------------------
+//
+// First-party, no third-party script, no cookie, no consent banner. The server
+// derives a visitor identifier from IP and user agent under a salt that rotates
+// every night, so there is nothing to store in this browser and nothing to ask
+// permission for. See backend/migrations/0003_analytics.sql.
+//
+// Everything here is best-effort by design. An event that does not arrive is a
+// missing data point; an event that throws would be a broken page.
+
+const analyticsQueue = [];
+let analyticsTimer = null;
+
+/**
+ * The referrer of the page load, captured once.
+ *
+ * Read at module scope because a single-page navigation does not change
+ * `document.referrer`, but it does mean every later event would report the same
+ * value if we read it lazily. The server drops same-origin referrers, so
+ * internal navigation never counts as traffic.
+ */
+const initialReferrer = typeof document === "undefined" ? "" : document.referrer;
+
+/** How long events wait to be batched. Long enough to group a page view with the clicks around it. */
+const ANALYTICS_FLUSH_MS = 600;
+/** Matches the server's per-request cap. */
+const ANALYTICS_MAX_BATCH = 10;
+
+function flushEvents() {
+  window.clearTimeout(analyticsTimer);
+  analyticsTimer = null;
+  if (analyticsQueue.length === 0) return;
+
+  const events = analyticsQueue.splice(0, ANALYTICS_MAX_BATCH);
+  fetch("/api/events", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ referrer: initialReferrer, events }),
+    // The last flush usually happens as the tab is closing. `keepalive` lets it
+    // outlive the document; without it the most interesting event of a session
+    // — the one right before someone leaves — is the one that never arrives.
+    keepalive: true,
+  }).catch(() => { /* analytics is never worth a visible error */ });
+
+  if (analyticsQueue.length > 0) flushEvents();
+}
+
+/**
+ * Record an event.
+ *
+ * Fire-and-forget: no promise, no await, no error. Names and properties are
+ * validated server-side against backend/src/lib/analytics.ts — anything this
+ * file gets wrong is dropped there rather than corrupting a metric.
+ */
+function track(name, props = {}, surface = null) {
+  if (typeof window === "undefined") return;
+  analyticsQueue.push({ name, props, surface: surface ?? currentSurface() });
+  if (analyticsTimer === null) analyticsTimer = window.setTimeout(flushEvents, ANALYTICS_FLUSH_MS);
 }
 
 function clerkDomainFromKey(publishableKey) {
@@ -350,6 +417,12 @@ function bindScanForm(id) {
     button.disabled = true;
     message.dataset.kind = "success";
 
+    // Recorded here, before the request, so the gap against `scan_completed`
+    // shows scans that were attempted and did not finish. The server records
+    // every refusal as `scan_blocked` with a reason, so that gap is readable
+    // rather than just alarming.
+    track("scan_started", { authenticated: Boolean(window.Clerk?.user) });
+
     let turnstileToken = turnstileTokenFor(turnstile);
     if (turnstileToken === false) {
       button.textContent = "Verifying…";
@@ -596,6 +669,43 @@ async function reportPage(id) {
   }
 }
 
+/**
+ * Copying the report link.
+ *
+ * This exists because `docs/INTENT/METRICS.md` makes "scans that produce a
+ * shared or saved report" the north star, and until now there was no way to
+ * share one — the link was in the address bar and nothing observed it leaving.
+ * A metric with no surface behind it is a metric that stays at zero forever.
+ */
+function bindShareReport(reportUrl, host) {
+  const button = document.querySelector("#copy-report-link");
+  if (!button) return;
+
+  button.addEventListener("click", async () => {
+    // The Web Share sheet is the better action where it exists — on a phone it
+    // reaches the messaging app the developer is actually going to paste into.
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `RADAR | ${host} security audit`, url: reportUrl });
+        track("report_shared", { method: "native_share" });
+        return;
+      } catch (error) {
+        // A dismissed share sheet is a choice, not a failure. Fall through to
+        // copying only if the sheet could not open at all.
+        if (error?.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(reportUrl);
+      showToast("Report link copied.");
+      track("report_shared", { method: "copy_link" });
+    } catch (error) {
+      showToast("Radar could not copy the link. Copy it from the address bar.");
+      console.warn("Radar could not write to the clipboard.", error);
+    }
+  });
+}
+
 function renderReport(payload) {
   const { report, createdAt, expiresAt, permanent } = payload;
   document.title = `RADAR | ${report.target.host} security audit`;
@@ -606,6 +716,7 @@ function renderReport(payload) {
       <div class="report-target"><p class="section-kicker">Website report</p><h1>${escapeHtml(report.target.host)}</h1><div class="report-meta"><span>Score ${report.score.total}/${report.score.max}</span><span>Scanned ${escapeHtml(formatDate(createdAt || Date.parse(report.scannedAt) / 1000))}</span><span>${Math.round(report.durationMs / 100) / 10}s</span></div></div>
       <div class="report-grade"><strong>${escapeHtml(report.score.grade)}</strong><span>${report.score.total} / ${report.score.max}</span></div>
     </div>
+    <div class="report-actions"><button class="button button-quiet" type="button" id="copy-report-link">Copy report link</button></div>
     <div class="notice">${permanent || !expiresAt ? "This report link is permanent." : `This report link expires ${escapeHtml(formatDate(expiresAt))}. ${report.limits.plan === "guest" ? "Create a free account for a 48-hour link." : ""}`}</div>
     ${notes.map((note) => `<div class="notice notice-danger">${escapeHtml(note)}</div>`).join("")}
     <div class="report-summary">
@@ -630,6 +741,14 @@ function renderReport(payload) {
   </div></section>`;
   bindLinks();
   bindFilters();
+  bindShareReport(payload.reportUrl, report.target.host);
+
+  // Only counted when a prompt was genuinely rendered. An "upgrade prompt shown"
+  // number that includes pages with no prompt on them makes the click-through
+  // rate meaningless.
+  if (report.limits.evidenceWithheld) {
+    track("upgrade_prompt_shown", { surface: "scan", reason: "evidence_withheld" });
+  }
 }
 
 function renderFinding(finding, index, limits) {
@@ -709,6 +828,7 @@ function bindClerkButton() {
     };
 
     signIn.disabled = true;
+    track("signin_started", { from_surface: currentSurface() });
     let turnstileToken = turnstileTokenFor(turnstile);
     if (turnstileToken === false) {
       setMessage("Checking your browser.", "success");
@@ -824,6 +944,163 @@ async function reservePlus(event) {
   }
 }
 
+// --- Operator dashboard ----------------------------------------------------
+
+const ADMIN_RANGES = [7, 30, 90];
+
+function percent(value) {
+  return value === null ? "—" : `${Math.round(value * 1000) / 10}%`;
+}
+
+/** A metric tile. `hint` says how to read the number, not what it is called. */
+function statTile(label, value, hint = "") {
+  return `<div class="stat-tile"><strong>${escapeHtml(String(value))}</strong><span>${escapeHtml(label)}</span>${hint ? `<small>${escapeHtml(hint)}</small>` : ""}</div>`;
+}
+
+/**
+ * Daily bars, drawn in CSS.
+ *
+ * No chart library: one would be a third-party script on a site whose whole
+ * argument is that third-party scripts are worth being suspicious of, and it
+ * would have to be allowed in Radar's own CSP.
+ */
+function dailyChart(daily) {
+  if (!daily.length) return `<p class="admin-empty">No events recorded in this window yet.</p>`;
+  const peak = Math.max(1, ...daily.map((point) => Math.max(point.visitors, point.pageViews)));
+  return `<div class="admin-chart" role="img" aria-label="Visitors and scans per day">
+    ${daily.map((point) => `
+      <div class="admin-bar" title="${escapeHtml(point.day)}: ${point.visitors} visitors, ${point.pageViews} page views, ${point.scans} scans">
+        <span class="admin-bar-views" style="height:${Math.round((point.pageViews / peak) * 100)}%"></span>
+        <span class="admin-bar-visitors" style="height:${Math.round((point.visitors / peak) * 100)}%"></span>
+      </div>`).join("")}
+  </div>
+  <div class="admin-legend"><span><i class="key key-visitors"></i>Visitors</span><span><i class="key key-views"></i>Page views</span><span>${escapeHtml(daily[0].day)} → ${escapeHtml(daily[daily.length - 1].day)}</span></div>`;
+}
+
+function countTable(rows, emptyMessage) {
+  if (!rows.length) return `<p class="admin-empty">${escapeHtml(emptyMessage)}</p>`;
+  const peak = Math.max(...rows.map((row) => row.count));
+  return `<div class="admin-rows">${rows.map((row) => `
+    <div class="admin-row"><span>${escapeHtml(row.name)}</span><span class="admin-row-bar"><i style="width:${Math.round((row.count / peak) * 100)}%"></i></span><strong>${row.count}</strong></div>`).join("")}</div>`;
+}
+
+async function adminPage() {
+  document.title = "Dashboard — Radar";
+  const days = ADMIN_RANGES.includes(Number(new URLSearchParams(location.search).get("days")))
+    ? Number(new URLSearchParams(location.search).get("days"))
+    : 30;
+
+  main.innerHTML = `<section class="page-shell"><div class="container"><div class="loading-panel"><strong>LOADING DASHBOARD</strong><p>Reading visitors, scans and reservations.</p><div class="progress-track" aria-hidden="true"><span></span></div></div></div></section>`;
+
+  let stats;
+  try {
+    stats = await api(`/api/stats?days=${days}`);
+  } catch (error) {
+    // The endpoint answers 404 rather than 403 so it does not confirm itself to
+    // a stranger, which means "not signed in" and "not an operator" look
+    // identical here. Say both — and, when there is a session, show its Clerk id.
+    //
+    // That id is the exact string `ADMIN_CLERK_USER_IDS` wants, and reading it
+    // from ClerkJS costs nothing and leaks nothing: it is the viewer's own id,
+    // which their browser already holds. The alternative is sending whoever set
+    // this up into the Clerk dashboard to copy it by hand.
+    const clerk = await initClerk().catch(() => null);
+    const clerkUserId = clerk?.user?.id ?? null;
+    main.innerHTML = `<section class="page-shell"><div class="container"><div class="error-panel">
+      <p class="section-kicker">Dashboard</p>
+      <h1>This dashboard is not available for this account.</h1>
+      ${clerkUserId
+        ? `<p>You are signed in, but this account is not an operator. Add its Clerk id to <code>ADMIN_CLERK_USER_IDS</code> in <code>wrangler.toml</code> and deploy:</p><p><code class="admin-id">${escapeHtml(clerkUserId)}</code></p>`
+        : `<p>Sign in with the operator account first.</p>`}
+      <a class="button button-quiet" href="/account" data-link>Go to account</a>
+    </div></div></section>`;
+    bindLinks();
+    return;
+  }
+
+  renderAdmin(stats, days);
+}
+
+function renderAdmin(stats, days) {
+  const { totals, conversion, scans, reservations, accounts, window: range } = stats;
+
+  main.innerHTML = `<section class="page-shell"><div class="container">
+    <div class="page-header">
+      <div><p class="section-kicker">Operator dashboard</p><h1>Is this worth continuing?</h1><p>${escapeHtml(range.from)} to ${escapeHtml(range.to)} · ${range.days} days · raw events kept for ${stats.retentionDays} days.</p></div>
+      <div class="filters">${ADMIN_RANGES.map((option) => `<button class="filter" type="button" data-days="${option}" aria-pressed="${String(option === days)}">${option}d</button>`).join("")}</div>
+    </div>
+
+    <div class="stat-grid">
+      ${statTile("Visitors", totals.visitors, "Summed per day")}
+      ${statTile("Page views", totals.pageViews)}
+      ${statTile("Scans completed", totals.scansCompleted)}
+      ${statTile("Scans blocked", totals.scansBlocked, "Quota, bot check or bad target")}
+      ${statTile("Reports opened", totals.reportsViewed)}
+      ${statTile("Reports shared", totals.reportsShared, "North star")}
+      ${statTile("Accounts created", totals.accountsCreated)}
+      ${statTile("Plus reservations", reservations.total, "All time")}
+    </div>
+
+    <p class="admin-note">${escapeHtml(range.note)}</p>
+
+    <section class="section">
+      <p class="section-kicker">Traffic</p>
+      ${dailyChart(stats.daily)}
+    </section>
+
+    <div class="account-grid">
+      <div>
+        <p class="section-kicker">Funnel</p>
+        <div class="admin-rows">
+          <div class="admin-row"><span>Visitor → started a scan</span><span></span><strong>${percent(conversion.visitorToScan)}</strong></div>
+          <div class="admin-row"><span>Scan → report opened again</span><span></span><strong>${percent(conversion.scanToReportView)}</strong></div>
+          <div class="admin-row"><span>Visitor → account</span><span></span><strong>${percent(conversion.visitorToAccount)}</strong></div>
+          <div class="admin-row"><span>Visitor → Plus reservation</span><span></span><strong>${percent(conversion.visitorToReservation)}</strong></div>
+        </div>
+        <p class="section-kicker" style="margin-top:36px">Scans in window</p>
+        <div class="metric-grid">
+          <div class="metric"><strong>${scans.total}</strong><span>Total</span></div>
+          <div class="metric"><strong>${scans.distinctHosts}</strong><span>Distinct websites</span></div>
+          <div class="metric"><strong>${scans.medianScore ?? "—"}</strong><span>Median score</span></div>
+          <div class="metric"><strong>${scans.guest} / ${scans.account}</strong><span>Guest / account</span></div>
+        </div>
+        <p class="section-kicker" style="margin-top:36px">Grades awarded</p>
+        ${countTable(scans.byGrade, "No scans in this window.")}
+      </div>
+      <div>
+        <p class="section-kicker">Most wanted Plus feature</p>
+        <p class="admin-hint">Written by people who reserved a place. The most direct answer available to "what should we build next".</p>
+        ${reservations.mostWantedFeature.length
+          ? `<div class="data-list">${reservations.mostWantedFeature.map((entry) => `<div class="data-row"><span><strong>${escapeHtml(entry.text)}</strong><small>${escapeHtml(formatDate(entry.at))}</small></span></div>`).join("")}</div>`
+          : `<p class="admin-empty">No reservations with an answer yet.</p>`}
+        <p class="section-kicker" style="margin-top:36px">Customer type</p>
+        ${countTable(reservations.byCustomerType, "No reservations yet.")}
+        <p class="section-kicker" style="margin-top:36px">Accounts</p>
+        <div class="metric-grid">
+          <div class="metric"><strong>${accounts.total}</strong><span>Total</span></div>
+          <div class="metric"><strong>${accounts.createdInWindow}</strong><span>New in window</span></div>
+          <div class="metric"><strong>${accounts.withAScan}</strong><span>Ran a scan</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="account-grid">
+      <div><p class="section-kicker">Referrers</p>${countTable(stats.referrers, "No external referrers recorded. Direct traffic and links stripped of a referrer both land here as nothing.")}</div>
+      <div><p class="section-kicker">Countries</p>${countTable(stats.countries, "No country data recorded yet.")}</div>
+    </div>
+
+    <section class="section">
+      <p class="section-kicker">Every event</p>
+      ${countTable(stats.events, "Nothing recorded yet.")}
+    </section>
+  </div></section>`;
+
+  bindLinks();
+  document.querySelectorAll("[data-days]").forEach((button) => {
+    button.addEventListener("click", () => navigate(`/admin?days=${button.dataset.days}`));
+  });
+}
+
 function notFoundPage() {
   document.title = "Page not found — Radar";
   main.innerHTML = `<section class="page-shell"><div class="container"><div class="error-panel"><p class="section-kicker">404</p><h1>This page is not on Radar.</h1><p>Return home or run a website scan.</p><a class="button" href="/" data-link>Go home</a></div></div></section>`;
@@ -850,10 +1127,17 @@ async function renderRoute() {
   disposeTurnstileWidgets();
   const route = routeFor(location.pathname);
   setIndexable(route.name === "home" || route.name === "plus");
+
+  // The route name, never the path. `/scan/<id>` resolves to a domain somebody
+  // scanned; recording the path would put that domain into the analytics table
+  // through the back door. See backend/migrations/0003_analytics.sql.
+  track("page_view", { surface: route.name }, route.name);
+
   if (route.name === "home") homePage();
   else if (route.name === "scan") await reportPage(route.id);
   else if (route.name === "account") await accountPage();
   else if (route.name === "plus") await plusPage();
+  else if (route.name === "admin") await adminPage();
   else notFoundPage();
 }
 
@@ -870,9 +1154,18 @@ if (typeof window !== "undefined") {
     if (!link) return;
     const url = new URL(link.href);
     if (url.origin !== location.origin) return;
+    // Every route to Plus is a link, so one listener catches all of them —
+    // the pricing table, the report's withheld-evidence notice, the account
+    // page. `surface` says which one, which is the part worth knowing.
+    if (url.pathname.startsWith("/plus")) {
+      track("upgrade_prompt_clicked", { surface: currentSurface(), reason: "plus_link" });
+    }
     event.preventDefault();
     navigate(url.pathname + url.search + url.hash);
   });
+  // Queued events would otherwise die with the tab. `pagehide` fires on close,
+  // navigation away and backgrounding on iOS, where `beforeunload` does not.
+  window.addEventListener("pagehide", flushEvents);
   renderRoute();
   initClerk().catch((error) => console.warn("Radar sign-in is unavailable.", error));
 }

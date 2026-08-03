@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-02
+updated: 2026-08-03
 owner: backend
 ---
 
@@ -45,6 +45,18 @@ updating this file and `DEPLOYMENT.md` is how a deploy fails at 2am.
 | `REQUIRE_TURNSTILE` | `"true"` enforces Turnstile on guest scans, Plus reservations, and the sign-in gate | `"false"` | `"false"` |
 | `CLERK_PUBLISHABLE_KEY` | Clerk key the frontend ships (`pk_…`). Not secret. | Cloudflare dashboard | same |
 | `TURNSTILE_SITE_KEY` | Turnstile widget key (`0x…`). Public — the browser needs it. Served by `GET /api/catalogue`. | Cloudflare dashboard → Turnstile | same widget or its own |
+| `ADMIN_CLERK_USER_IDS` | Comma-separated Clerk user ids that may read `GET /api/stats` and open `/admin`. | `wrangler.toml` — **empty, see below** | empty |
+
+**`ADMIN_CLERK_USER_IDS` empty means nobody.** That endpoint returns every
+product metric plus every Plus reservation answer, so a deploy that loses the
+var must hide the dashboard rather than publish it. It is not a secret — it is a
+list of opaque ids and it grants nothing without a valid Clerk session — so it
+lives in `wrangler.toml` and travels with the deploy.
+
+It is currently empty because the production Clerk instance has no users; there
+is no id to put in it yet. To fill it: sign in at `/account`, then open
+`/admin`. The denial page prints the signed-in account's Clerk id, ready to
+paste. Add it to `wrangler.toml` and push.
 
 **`TURNSTILE_SITE_KEY` and `REQUIRE_TURNSTILE` move together.** Enforcement on
 with no site key means the Worker rejects every guest scan for a missing token
@@ -95,7 +107,8 @@ Radar fails closed on missing configuration. None of these degrade silently.
 | `TURNSTILE_SITE_KEY` while `REQUIRE_TURNSTILE="false"` | No widget renders, nothing is enforced. This is the safe default and the current state. |
 | `QUOTA_BYPASS_TOKEN` | The bypass is inert. Deleting this secret is how you turn the bypass off. |
 | `SELF` | Scanning `radar.hackthe.world` reports a 522 error page instead of the real site. Every other target is fine. |
-| `DB` unreachable | `/api/health` → 503. |
+| `ADMIN_CLERK_USER_IDS` | `/api/stats` → 404 for everyone and `/admin` shows its denial page. Nothing else is affected; events keep recording. Fails closed on purpose. |
+| `DB` unreachable | `/api/health` → 503. Analytics degrade silently — events are dropped with a warning log and no request fails because of it. |
 
 ## Local development
 
@@ -118,4 +131,6 @@ Sign-in needs a Clerk development instance. Copy `.dev.vars.example` so
 - [x] Render Turnstile in the frontend and submit its token — scan forms, Plus reservation, sign-in gate
 - [x] `TURNSTILE_SITE_KEY` set and `REQUIRE_TURNSTILE` enabled — 2026-08-03
 - [x] Clerk's own bot protection is on (Clerk dashboard → User & Authentication → Attack protection), enabled 2026-08-03. Radar cannot gate Clerk's hosted sign-up; only Clerk can. See `docs/DECISIONS/0008`.
+- [x] Analytics live — migration `0003_analytics.sql` applied, events recording, `/admin` serving. 2026-08-03
+- [ ] Set `ADMIN_CLERK_USER_IDS` — needs one account to exist first. Sign in, open `/admin`, copy the id it prints.
 - [ ] Create `radar-db-beta` and fill in its id

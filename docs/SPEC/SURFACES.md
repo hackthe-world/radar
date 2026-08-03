@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-01
+updated: 2026-08-03
 owner: product
 ---
 
@@ -21,6 +21,13 @@ against the router by `scripts/check-surfaces.mjs`. This file covers the
 | `/account` | Show plan, scans left, recent scans, saved sites | Reserve Plus | to build |
 | `/plus` | Convert intent into a reservation | Reserve early access | to build |
 | `/about-the-scanner` | Answer "is this safe to run?" — the URL is in Radar's own User-Agent, so operators who see it in their logs land here | Scan | to build |
+| `/admin` | Answer one question for the operator: is this worth continuing? | Read the numbers, change the range | built |
+
+`/admin` is not a product surface. It is `noindex`, disallowed in `robots.txt`,
+and its data endpoint answers `404` to anyone whose Clerk id is not in
+`ADMIN_CLERK_USER_IDS` — 404 rather than 403 so it does not confirm itself to a
+stranger. It deliberately reuses the product's own components rather than
+growing a second visual language for an internal page.
 
 `/signin` is **not** a page. Sign-in is a Clerk component and Clerk
 hosts the form. Anything at `/signin` would be a second front door to keep in
@@ -74,9 +81,15 @@ Each of these is a real surface. Design them, do not let them default.
 scans, sends the link to whoever owns the site. Anyone with the link can read it;
 depth follows the *viewer's* plan.
 
-**OG preview** — a report link pasted into Slack should show the domain, score
-and grade. Not built. It needs a dynamically generated image; treat it as a
-first-class surface when built, because it is what makes sharing work.
+The report page carries a **Copy report link** button, which uses the Web Share
+sheet where one exists and the clipboard otherwise. It is there because the
+north star in `INTENT/METRICS.md` is "scans that produce a shared or saved
+report", and until it existed the link sat in the address bar with nothing
+observing it leave. A metric with no surface behind it stays at zero forever.
+
+**OG preview** — built. `scripts/build-og-image.mjs` generates the 1200×630 card
+from `content/home.json`, so a report link pasted into Slack shows Radar's own
+current wording rather than a PNG someone exported once.
 
 **PDF report** — a Plus feature. Not built.
 

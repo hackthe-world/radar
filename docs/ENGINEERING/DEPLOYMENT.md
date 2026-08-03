@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-02
+updated: 2026-08-03
 owner: backend
 ---
 
@@ -165,7 +165,15 @@ Once, before this is really live:
 - [x] Confirm Radar scores A or better on its own scan — 100/105, grade S, 2026-08-02
 - [x] Set `TURNSTILE_SITE_KEY`, confirm the widget renders, then flip `REQUIRE_TURNSTILE` to `"true"` — done 2026-08-03
 - [x] Clerk bot protection enabled 2026-08-03
+- [x] `npm run db:migrate` for `0003_analytics.sql`, then confirm events are recording — 2026-08-03
+- [ ] Set `ADMIN_CLERK_USER_IDS` in `wrangler.toml`. Blocked until one account exists: sign in at `/account`, open `/admin`, and the denial page prints the Clerk id to paste.
 - [ ] Decide what happens to the Cloudflare Access application in front of `radar.hackthe.world`. While it is there the site is private — deliberately, for now.
+
+**Access and analytics are the same decision.** Nothing can be measured while
+Access is in front of the site: every visitor is turned away before Radar sees
+them, so the dashboard reads zero for a reason that has nothing to do with the
+product. The instrumentation is ready; the first honest week of numbers starts
+the day Access comes off.
 
 Until the Clerk secrets are set, scanning works and any request carrying a
 session token returns a clean 500. That is the intended failure mode, not a bug.
@@ -188,6 +196,14 @@ curl -s https://radar.hackthe.world/api/health
 curl -s https://radar.hackthe.world/api/catalogue | head -c 400
 curl -s -X POST https://radar.hackthe.world/api/scan \
   -H 'content-type: application/json' -d '{"url":"example.com"}'
+
+# 4. Is analytics recording? 202 with a count means the events table is live.
+curl -s -X POST https://radar.hackthe.world/api/events \
+  -H 'content-type: application/json' \
+  -d '{"events":[{"name":"page_view","surface":"home","props":{"surface":"home"}}]}'
+
+# 5. Is the stats endpoint closed to strangers? Must be 404, not 200.
+curl -s -o /dev/null -w '%{http_code}\n' https://radar.hackthe.world/api/stats
 ```
 
 **Assert on the body, never on the status code alone.** Cloudflare Access

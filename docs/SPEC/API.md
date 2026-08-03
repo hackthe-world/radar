@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-02
+updated: 2026-08-03
 owner: backend
 ---
 
@@ -308,6 +308,89 @@ not "you're on the list" again.
 ```
 
 Real numbers. Do not invent scarcity the backend is not reporting.
+
+---
+
+## Analytics
+
+Radar records its own product metrics. No third-party tracker, no cookie, no
+consent banner — the visitor identifier is derived server-side from IP and user
+agent under a salt that rotates every UTC day and never leaves D1. See
+`docs/INTENT/METRICS.md` for what is recorded and `DECISIONS/0009` for why it is
+first-party.
+
+### POST /api/events
+
+Report browser-observed events. Fire-and-forget: call it, ignore the response.
+
+**Body**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `events` | array | yes | Up to 10. Each `{ name, props?, surface? }`. |
+| `referrer` | string | no | Full referrer URL. Only the host is stored, and same-origin values are dropped. |
+
+```jsonc
+{
+  "referrer": "https://news.ycombinator.com/item?id=1",
+  "events": [{ "name": "page_view", "surface": "home", "props": { "surface": "home" } }]
+}
+```
+
+**`202`** — `{ "recorded": 1 }`, or `{ "recorded": 0, "capped": true }` once a
+visitor has written 400 events in a day.
+
+**Accepted names only.** `page_view`, `scan_started`, `report_shared`,
+`upgrade_prompt_shown`, `upgrade_prompt_clicked`, `signin_started`.
+
+Anything else is **dropped silently** — a client one deploy behind should lose a
+data point, not see an error on a page someone is using. The exception is a
+server-owned name (`plus_reserved`, `signin_completed`, `scan_completed`), which
+returns `400`: those are written by the Worker from inside the handler that did
+the thing, so accepting one here would let anyone with curl invent a customer.
+
+Unknown properties are dropped, strings are truncated to 64 characters, and the
+allowlist per event lives in `backend/src/lib/analytics.ts`. **The scanned
+domain is never accepted, under any property name.**
+
+### GET /api/stats
+
+The operator dashboard's data. `?days=` accepts 1–180, default 30.
+
+Answers **`404`** to everyone whose Clerk user id is not in
+`ADMIN_CLERK_USER_IDS` — including signed-out callers. 404 rather than 403 so it
+does not confirm to a stranger that an operator dashboard exists. An empty or
+unset var means nobody.
+
+```jsonc
+{
+  "window": { "from": "2026-07-05", "to": "2026-08-03", "days": 30, "note": "Visitors are counted per UTC day…" },
+  "totals": { "visitors": 412, "pageViews": 980, "scansStarted": 96, "scansCompleted": 88, "scansBlocked": 8,
+              "reportsViewed": 61, "reportsShared": 14, "signInsStarted": 12, "accountsCreated": 7,
+              "sitesSaved": 4, "reservations": 3 },
+  "daily": [{ "day": "2026-08-03", "visitors": 22, "pageViews": 51, "scans": 6 }],
+  "events": [{ "name": "page_view", "count": 980 }],
+  "referrers": [{ "name": "news.ycombinator.com", "count": 140 }],
+  "countries": [{ "name": "IN", "count": 96 }],
+  "scans": { "total": 88, "byGrade": [{ "name": "F", "count": 31 }], "medianScore": 62,
+             "guest": 70, "account": 18, "distinctHosts": 74 },
+  "reservations": { "total": 3, "byCustomerType": [{ "name": "agency", "count": 2 }],
+                    "mostWantedFeature": [{ "text": "scheduled scans", "at": 1785000000 }] },
+  "accounts": { "total": 7, "createdInWindow": 7, "withAScan": 5 },
+  "conversion": { "visitorToScan": 0.2330, "scanToReportView": 0.6932,
+                  "visitorToAccount": 0.0170, "visitorToReservation": 0.0073 },
+  "retentionDays": 180
+}
+```
+
+`totals.visitors` is **the sum of daily uniques**, so someone who returns on
+three days counts three times. There is no query that de-duplicates across days
+— the salt rotates at midnight, which is the whole reason no cookie is needed.
+`window.note` ships that caveat with the data so a reader cannot miss it.
+
+`mostWantedFeature` is read from `plus_reservations`, not from an event.
+`METRICS.md` calls it the highest-value field there is, and it is worth reading
+verbatim rather than as a bucketed count.
 
 ---
 
