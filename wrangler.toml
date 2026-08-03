@@ -68,6 +68,11 @@ database_name = "radar-db"
 database_id = "cfebb7c8-e210-4f1b-95f5-941ef00a0271"
 migrations_dir = "backend/migrations"
 
+# Native Cloudflare Email Sending binding. The route hardcodes the operator
+# recipient; no request field can control the destination address.
+[[send_email]]
+name = "EMAIL"
+
 # Service binding pointing back at this same Worker.
 #
 # A Worker cannot fetch its own hostname: the subrequest skips the Worker and

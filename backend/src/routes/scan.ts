@@ -176,20 +176,20 @@ export async function getScan(context: RequestContext): Promise<Response> {
   const { env, params, actor, now } = context;
   const id = params.id ?? '';
   if (id.length === 0 || id.length > 64) {
-    throw new ApiError('not_found', 'That report link is not valid.');
+    throw new ApiError('not_found', 'That audit link is not valid.');
   }
 
   const lookup = await findScan(env.DB, id, Math.floor(now.getTime() / 1000));
 
   if (lookup.outcome === 'missing') {
-    throw new ApiError('not_found', 'That report does not exist.');
+    throw new ApiError('not_found', 'That audit does not exist.');
   }
   if (lookup.outcome === 'expired') {
     // Worth counting on its own: a rising expired-link rate means people are
     // coming back to reports after the window, which is an argument for longer
     // links rather than a bug.
     track(context, [{ name: 'report_expired_hit', props: { plan: actor.plan } }]);
-    throw new ApiError('report_expired', 'This report link has expired. Run the scan again to get a fresh one.', {
+    throw new ApiError('report_expired', 'This audit link has expired. Run the scan again to get a fresh one.', {
       details: { expiredAt: lookup.expiredAt },
     });
   }

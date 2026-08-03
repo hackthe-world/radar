@@ -301,6 +301,10 @@ Re-submitting the same email updates the answers and keeps the original
 position. `alreadyReserved` is `true` then — say "we updated your details",
 not "you're on the list" again.
 
+A first reservation also queues one operator notification through Cloudflare
+Email Sending. Notification failure does not change the response: the D1 row is
+the source of truth and remains visible in `/admin`.
+
 ### GET /api/plus/status
 
 ```jsonc
