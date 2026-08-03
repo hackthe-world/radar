@@ -71,7 +71,9 @@ Ten rules, no more.
 
 Radar must score **A or better on its own scan**.
 
-**Status: 100/105, grade S** — verified in production 2026-08-02.
+**Status: 105/105, grade S+** — verified in production 2026-08-03. Every scored
+check passes: 13 passed, 0 warnings, 0 failed. There is no headroom left, which
+means any future drop is a regression, not a shortfall.
 
 The headers that decide it are **not** the frontend's: they are set by
 `backend/src/lib/security-headers.ts`, on every response the Worker returns.
@@ -85,11 +87,13 @@ would lower a customer's grade. That is the guard; this section is the intent.
 
 **Two things that will bite you when you re-check this:**
 
-1. `POST /api/scan` against `radar.hackthe.world` now works — the `SELF` service
+1. `POST /api/scan` against `radar.hackthe.world` works — the `SELF` service
    binding handles it. But the binding reaches the Worker directly, so the
-   Cloudflare edge is not in the path and nothing the edge adds is visible. The
-   `http_to_https` 5 points are unreachable this way. **A self-scan is a floor,
-   not a ceiling.** Every self-scan says so in `meta.notes`.
+   Cloudflare edge is not in the path and nothing the edge adds is visible.
+   **A self-scan is a floor, not a ceiling**, and every self-scan says so in
+   `meta.notes`. This is why the Worker performs its own http→https redirect
+   rather than leaving it to the edge: without that, the self-scan saw no
+   redirect and lost the 5 points that were the whole gap between S and S+.
 2. While Cloudflare Access sits in front of the site, an external HTTP client
    gets Access's sign-in page — which sets a `Content-Security-Policy` of its
    own. A check that only asserts "a CSP header exists" passes against a page
