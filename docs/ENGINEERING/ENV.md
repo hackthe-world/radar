@@ -18,6 +18,7 @@ is all.
 | `DB` | D1 | `radar-db` (`cfebb7c8-e210-4f1b-95f5-941ef00a0271`) | `radar-db-beta` — **not created yet** |
 | `ASSETS` | Static assets | `./frontend` | `./frontend` |
 | `SELF` | Service binding → this same Worker | `hacktheworld-radar` | `hacktheworld-radar-beta` |
+| `EMAIL` | Cloudflare Email Sending | recipient hardcoded to `team@radar.hackthe.world` | not configured |
 
 `SELF` exists for one reason: a Worker cannot fetch its own hostname. The
 subrequest bypasses the Worker and goes to the origin, which on a Workers-only
@@ -42,9 +43,9 @@ updating this file and `DEPLOYMENT.md` is how a deploy fails at 2am.
 |---|---|---|---|
 | `ENVIRONMENT` | Tags logs | `production` | `beta` |
 | `PUBLIC_BASE_URL` | Report links, Clerk's `azp` check, and the host `SELF` routing matches on | `https://radar.hackthe.world` | the beta workers.dev URL |
-| `REQUIRE_TURNSTILE` | `"true"` enforces Turnstile on guest scans, Plus reservations, and the sign-in gate | `"false"` | `"false"` |
+| `REQUIRE_TURNSTILE` | `"true"` enforces Turnstile on guest scans, Plus reservations, and the sign-in gate | `"true"` | `"false"` |
 | `CLERK_PUBLISHABLE_KEY` | Clerk key the frontend ships (`pk_…`). Not secret. | Cloudflare dashboard | same |
-| `TURNSTILE_SITE_KEY` | Turnstile widget key (`0x…`). Public — the browser needs it. Served by `GET /api/catalogue`. | Cloudflare dashboard → Turnstile | same widget or its own |
+| `TURNSTILE_SITE_KEY` | Turnstile widget key (`0x…`). Public — the browser needs it. Served by `GET /api/catalogue`. | `wrangler.toml` | same widget or its own |
 | `ADMIN_CLERK_USER_IDS` | Comma-separated Clerk user ids that may read `GET /api/stats` and open `/admin`. | `wrangler.toml` — **empty, see below** | empty |
 
 **`ADMIN_CLERK_USER_IDS` empty means nobody.** That endpoint returns every
@@ -104,10 +105,11 @@ Radar fails closed on missing configuration. None of these degrade silently.
 | `CLERK_JWT_KEY` | Nothing breaks. Verification falls back to fetching JWKS from Clerk once per isolate. |
 | `TURNSTILE_SECRET_KEY` while `REQUIRE_TURNSTILE="true"` | Guest scans → 500. It refuses rather than skipping the check — an abuse control that fails open is worse than none. |
 | `TURNSTILE_SITE_KEY` while `REQUIRE_TURNSTILE="true"` | Every guest scan, Plus reservation and sign-in → 403 `turnstile_failed`, with no widget on screen to solve. This is the one combination that locks the product out; see `docs/DECISIONS/0008`. |
-| `TURNSTILE_SITE_KEY` while `REQUIRE_TURNSTILE="false"` | No widget renders, nothing is enforced. This is the safe default and the current state. |
+| `TURNSTILE_SITE_KEY` while `REQUIRE_TURNSTILE="false"` | No widget renders, nothing is enforced. This is the safe default for an unconfigured environment; production is currently enabled. |
 | `QUOTA_BYPASS_TOKEN` | The bypass is inert. Deleting this secret is how you turn the bypass off. |
 | `SELF` | Scanning `radar.hackthe.world` reports a 522 error page instead of the real site. Every other target is fine. |
 | `ADMIN_CLERK_USER_IDS` | `/api/stats` → 404 for everyone and `/admin` shows its denial page. Nothing else is affected; events keep recording. Fails closed on purpose. |
+| `EMAIL` | New Plus reservations are still stored and visible in `/admin`, but no notification email is sent. The Worker logs `plus_reservation_email_unavailable`. |
 | `DB` unreachable | `/api/health` → 503. Analytics degrade silently — events are dropped with a warning log and no request fails because of it. |
 
 ## Local development

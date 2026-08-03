@@ -254,7 +254,7 @@ function disposeTurnstileWidgets() {
  * appear. `onChange` fires whenever the token becomes available or is lost, so
  * a submit button can track it.
  */
-async function mountTurnstile(slot, action, onChange = () => {}) {
+async function mountTurnstile(slot, action, onChange = () => {}, appearance = "interaction-only") {
   if (!slot) return null;
   let config;
   try {
@@ -283,11 +283,19 @@ async function mountTurnstile(slot, action, onChange = () => {}) {
     sitekey: config.siteKey,
     action,
     theme: "dark",
-    // `interaction-only` renders nothing for a visitor who passes silently, and
-    // shows the challenge only when one is actually required. A always-visible
-    // widget reserves ~80px, which pushed the hero past the fold — and asks
-    // every human to look at a box that had nothing to say to them.
-    appearance: "interaction-only",
+    // Two settings, for two different jobs.
+    //
+    // `interaction-only` is right on the homepage: it renders nothing for a
+    // visitor who passes silently, because an always-visible widget reserves
+    // ~80px — which pushed the hero past the fold — and asks every human to
+    // look at a box that had nothing to say to them.
+    //
+    // `always` is right on /account and /plus. Those are forms someone has
+    // decided to fill in, so the vertical space is free, and a visible
+    // "verified" tick is reassurance rather than an obstacle. It also makes the
+    // check debuggable: when a submission is refused, you can see whether the
+    // widget ever produced a token.
+    appearance,
     callback: (token) => { state.token = token; onChange(token); },
     "expired-callback": () => { state.token = null; onChange(null); },
     "timeout-callback": () => { state.token = null; onChange(null); },
@@ -488,7 +496,7 @@ async function claimGuestScans() {
 
 function terminalPreview() {
   return `
-    <div class="terminal-window" aria-label="Example Radar report">
+    <div class="terminal-window" aria-label="Example Radar audit">
       <div class="terminal-bar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span data-cms="home.json#terminal.title">${escapeHtml(homeContent.terminal.title)}</span><span></span></div>
       <div class="terminal-body">
         <p class="command"><span data-cms="home.json#terminal.prompt">${escapeHtml(homeContent.terminal.prompt)}</span> <b data-cms="home.json#terminal.command">${escapeHtml(homeContent.terminal.command)}</b></p>
@@ -653,24 +661,33 @@ async function loadCatalogue() {
   }
 }
 
+/*
+ * "Audit", not "report", in everything a person reads.
+ *
+ * A report is something you receive. An audit is something that was performed
+ * on your site — which is what this is, and it is the word that carries the
+ * weight Radar is going for. The API keeps `report` in its field names on
+ * purpose: renaming a wire contract to follow a copy decision breaks every
+ * client for no gain. `docs/SPEC/API.md` is the contract; this is the voice.
+ */
 function reportLoading() {
-  main.innerHTML = `<section class="page-shell"><div class="container"><div class="loading-panel"><strong>RADAR IS READING THE REPORT</strong><p>Loading the score, findings, and evidence.</p><div class="progress-track" aria-hidden="true"><span></span></div></div></div></section>`;
+  main.innerHTML = `<section class="page-shell"><div class="container"><div class="loading-panel"><strong>RADAR IS READING THE AUDIT</strong><p>Loading the score, findings, and evidence.</p><div class="progress-track" aria-hidden="true"><span></span></div></div></div></section>`;
 }
 
 async function reportPage(id) {
-  document.title = "Radar report";
+  document.title = "Website security audit — Radar";
   reportLoading();
   try {
     const payload = await api(`/api/scan/${encodeURIComponent(id)}`);
     renderReport(payload);
   } catch (error) {
     const expired = error.code === "report_expired";
-    main.innerHTML = `<section class="page-shell"><div class="container"><div class="error-panel"><p class="section-kicker">${expired ? "Report expired" : "Report unavailable"}</p><h1>${expired ? "This report link has expired." : escapeHtml(error.message)}</h1><p>${expired ? "Run a fresh scan to create a new report." : error.requestId ? `Request ID: ${escapeHtml(error.requestId)}` : "Try again in a moment."}</p><a class="button" href="/#scan">Run a fresh scan</a></div></div></section>`;
+    main.innerHTML = `<section class="page-shell"><div class="container"><div class="error-panel"><p class="section-kicker">${expired ? "Audit expired" : "Audit unavailable"}</p><h1>${expired ? "This audit link has expired." : escapeHtml(error.message)}</h1><p>${expired ? "Run a fresh scan to create a new audit." : error.requestId ? `Request ID: ${escapeHtml(error.requestId)}` : "Try again in a moment."}</p><a class="button" href="/#scan">Run a fresh scan</a></div></div></section>`;
   }
 }
 
 /**
- * Copying the report link.
+ * Copying the audit link.
  *
  * This exists because `docs/INTENT/METRICS.md` makes "scans that produce a
  * shared or saved report" the north star, and until now there was no way to
@@ -697,7 +714,7 @@ function bindShareReport(reportUrl, host) {
     }
     try {
       await navigator.clipboard.writeText(reportUrl);
-      showToast("Report link copied.");
+      showToast("Audit link copied.");
       track("report_shared", { method: "copy_link" });
     } catch (error) {
       showToast("Radar could not copy the link. Copy it from the address bar.");
@@ -713,11 +730,11 @@ function renderReport(payload) {
   const notes = report.meta?.notes || [];
   main.innerHTML = `<section class="page-shell"><div class="container">
     <div class="report-hero">
-      <div class="report-target"><p class="section-kicker">Website report</p><h1>${escapeHtml(report.target.host)}</h1><div class="report-meta"><span>Score ${report.score.total}/${report.score.max}</span><span>Scanned ${escapeHtml(formatDate(createdAt || Date.parse(report.scannedAt) / 1000))}</span><span>${Math.round(report.durationMs / 100) / 10}s</span></div></div>
+      <div class="report-target"><p class="section-kicker">Website security audit</p><h1>${escapeHtml(report.target.host)}</h1><div class="report-meta"><span>Score ${report.score.total}/${report.score.max}</span><span>Scanned ${escapeHtml(formatDate(createdAt || Date.parse(report.scannedAt) / 1000))}</span><span>${Math.round(report.durationMs / 100) / 10}s</span></div></div>
       <div class="report-grade"><strong>${escapeHtml(report.score.grade)}</strong><span>${report.score.total} / ${report.score.max}</span></div>
     </div>
-    <div class="report-actions"><button class="button button-quiet" type="button" id="copy-report-link">Copy report link</button></div>
-    <div class="notice">${permanent || !expiresAt ? "This report link is permanent." : `This report link expires ${escapeHtml(formatDate(expiresAt))}. ${report.limits.plan === "guest" ? "Create a free account for a 48-hour link." : ""}`}</div>
+    <div class="report-actions"><button class="button button-quiet" type="button" id="copy-report-link">Copy audit link</button></div>
+    <div class="notice">${permanent || !expiresAt ? "This audit link is permanent." : `This audit link expires ${escapeHtml(formatDate(expiresAt))}. ${report.limits.plan === "guest" ? "Create a free account for a 48-hour link." : ""}`}</div>
     ${notes.map((note) => `<div class="notice notice-danger">${escapeHtml(note)}</div>`).join("")}
     <div class="report-summary">
       <div class="summary-stat"><strong>${report.summary.passed}</strong><span>Passed</span></div>
@@ -736,7 +753,7 @@ function renderReport(payload) {
     <section class="section"><p class="section-kicker">Technology and metadata</p><div class="card-grid">
       <article class="card"><h3>Technology</h3><p>Server: ${escapeHtml(report.technology.server || "Not detected")}<br>CDN: ${escapeHtml(report.technology.cdn || "Not detected")}<br>Frameworks: ${escapeHtml(report.technology.frameworks?.join(", ") || "Not detected")}</p></article>
       <article class="card"><h3>Response</h3><p>HTTP status: ${escapeHtml(report.meta.httpStatus ?? "Unknown")}<br>Final URL: ${escapeHtml(report.target.finalUrl || report.target.url)}</p></article>
-      <article class="card"><h3>Engine</h3><p>Version: ${escapeHtml(report.engineVersion)}<br>Report ID: ${escapeHtml(report.id)}</p></article>
+      <article class="card"><h3>Engine</h3><p>Version: ${escapeHtml(report.engineVersion)}<br>Audit ID: ${escapeHtml(report.id)}</p></article>
     </div></section>
   </div></section>`;
   bindLinks();
@@ -780,7 +797,7 @@ async function accountPage() {
   try {
     const account = await api("/api/me");
     if (!account.authenticated) {
-      main.innerHTML = `<section class="page-shell"><div class="container"><div class="empty-panel"><p class="section-kicker">Radar account</p><h1>Keep your scans and save the sites you ship.</h1><p>Scanning works without an account. An account keeps the history, raises the daily limit to 10, and makes report links last 48 hours.</p><div class="turnstile-slot" id="auth-turnstile"></div><button class="button" id="clerk-sign-in" type="button">Sign in or create an account</button><p class="form-message" id="auth-message" aria-live="polite"></p></div></div></section>`;
+      main.innerHTML = `<section class="page-shell"><div class="container"><div class="empty-panel"><p class="section-kicker">Radar account</p><h1>Keep your scans and save the sites you ship.</h1><p>Scanning works without an account. An account keeps the history, raises the daily limit to 10, and makes audit links last 48 hours.</p><div class="turnstile-slot turnstile-slot-visible" id="auth-turnstile"></div><button class="button" id="clerk-sign-in" type="button">Sign in or create an account</button><p class="form-message" id="auth-message" aria-live="polite"></p></div></div></section>`;
       bindClerkButton();
       return;
     }
@@ -794,12 +811,12 @@ async function accountPage() {
 function renderAccount(account) {
   const quota = account.quota || { remaining: 0, limit: 0, used: 0 };
   main.innerHTML = `<section class="page-shell"><div class="container">
-    <div class="page-header"><div><p class="section-kicker">Radar account</p><h1>${escapeHtml(accountDisplayName(account.user))}</h1><p>Your scan allowance, recent reports, and saved websites.</p></div><button class="button button-quiet" id="clerk-sign-out" type="button">Sign out</button></div>
+    <div class="page-header"><div><p class="section-kicker">Radar account</p><h1>${escapeHtml(accountDisplayName(account.user))}</h1><p>Your scan allowance, recent audits, and saved websites.</p></div><button class="button button-quiet" id="clerk-sign-out" type="button">Sign out</button></div>
     <div class="account-grid">
       <aside class="card"><p class="section-kicker">Current plan</p><h2>${escapeHtml(account.plan)}</h2><div class="metric-grid"><div class="metric"><strong>${quota.remaining}</strong><span>Scans remaining today</span></div><div class="metric"><strong>${account.capabilities.savedSites}</strong><span>Saved website limit</span></div></div><a class="button" href="/plus" data-link>Reserve Plus early access</a></aside>
       <div>
-        <p class="section-kicker">Recent scans</p>
-        <div class="data-list">${account.recentScans?.length ? account.recentScans.map((scan) => `<div class="data-row"><span><strong>${escapeHtml(scan.targetHost)}</strong><small>Grade ${escapeHtml(scan.grade)} · ${escapeHtml(formatDate(scan.createdAt))}</small></span><a href="/scan/${encodeURIComponent(scan.id)}" data-link>Open report</a></div>`).join("") : `<div class="empty-panel">No recent scans yet.</div>`}</div>
+        <p class="section-kicker">Recent audits</p>
+        <div class="data-list">${account.recentScans?.length ? account.recentScans.map((scan) => `<div class="data-row"><span><strong>${escapeHtml(scan.targetHost)}</strong><small>Grade ${escapeHtml(scan.grade)} · ${escapeHtml(formatDate(scan.createdAt))}</small></span><a href="/scan/${encodeURIComponent(scan.id)}" data-link>Open audit</a></div>`).join("") : `<div class="empty-panel">No audits yet.</div>`}</div>
         <p class="section-kicker" style="margin-top:36px">Saved websites</p>
         <div class="data-list">${account.savedSites?.length ? account.savedSites.map((site) => `<div class="data-row"><span><strong>${escapeHtml(site.label || site.host)}</strong><small>${escapeHtml(site.host)}</small></span><button class="button button-danger" type="button" data-remove-site="${escapeHtml(site.id)}">Remove</button></div>`).join("") : `<div class="empty-panel">No saved websites yet.</div>`}</div>
       </div>
@@ -817,7 +834,7 @@ function renderAccount(account) {
 function bindClerkButton() {
   const signIn = document.querySelector("#clerk-sign-in");
   let turnstile = null;
-  mountTurnstile(document.querySelector("#auth-turnstile"), "sign-in").then((handle) => { turnstile = handle; });
+  mountTurnstile(document.querySelector("#auth-turnstile"), "sign-in", () => {}, "always").then((handle) => { turnstile = handle; });
 
   signIn?.addEventListener("click", async () => {
     const message = document.querySelector("#auth-message");
@@ -873,7 +890,7 @@ function bindClerkButton() {
 async function plusPage() {
   document.title = "Plus early access — Radar";
   main.innerHTML = `<section class="page-shell"><div class="container"><div class="reservation-layout">
-    <div><p class="section-kicker">Plus early access</p><h1 class="section-title">Go deeper on websites you own.</h1><p class="section-lead">Reserve a place for advanced discovery, remediation guidance, scheduled scans, alerts, and permanent reports.</p><div class="seat-count" id="seat-count"><strong>—</strong><span>Checking current availability…</span></div></div>
+    <div><p class="section-kicker">Plus early access</p><h1 class="section-title">Go deeper on websites you own.</h1><p class="section-lead">Reserve a place for advanced discovery, remediation guidance, scheduled scans, alerts, and permanent audits.</p><div class="seat-count" id="seat-count"><strong>—</strong><span>Checking current availability…</span></div></div>
     <form class="form-card" id="plus-form" novalidate>
       <div class="form-grid">
         <div class="field"><label for="plus-email">Email</label><input id="plus-email" name="email" type="email" autocomplete="email" required /></div>
@@ -882,13 +899,13 @@ async function plusPage() {
         <div class="field field-full"><label for="plus-use">How would you use Radar? <span class="section-kicker">Optional</span></label><textarea id="plus-use" name="intendedUse" maxlength="1000"></textarea></div>
         <div class="field field-full"><label for="plus-feature">Which Plus feature matters most? <span class="section-kicker">Optional</span></label><input id="plus-feature" name="mostWantedFeature" maxlength="200" /></div>
       </div>
-      <div class="turnstile-slot" id="plus-turnstile"></div>
+      <div class="turnstile-slot turnstile-slot-visible" id="plus-turnstile"></div>
       <div class="form-actions"><button class="button" type="submit">Reserve early access</button><p class="form-message" id="plus-message" aria-live="polite"></p></div>
     </form>
   </div></div></section>`;
   loadPlusStatus();
   const form = document.querySelector("#plus-form");
-  mountTurnstile(form.querySelector(".turnstile-slot"), "plus-reserve").then((handle) => { form.__turnstile = handle; });
+  mountTurnstile(form.querySelector(".turnstile-slot"), "plus-reserve", () => {}, "always").then((handle) => { form.__turnstile = handle; });
   form.addEventListener("submit", reservePlus);
 }
 
@@ -1035,8 +1052,8 @@ function renderAdmin(stats, days) {
       ${statTile("Page views", totals.pageViews)}
       ${statTile("Scans completed", totals.scansCompleted)}
       ${statTile("Scans blocked", totals.scansBlocked, "Quota, bot check or bad target")}
-      ${statTile("Reports opened", totals.reportsViewed)}
-      ${statTile("Reports shared", totals.reportsShared, "North star")}
+      ${statTile("Audits opened", totals.reportsViewed)}
+      ${statTile("Audits shared", totals.reportsShared, "North star")}
       ${statTile("Accounts created", totals.accountsCreated)}
       ${statTile("Plus reservations", reservations.total, "All time")}
     </div>
@@ -1053,7 +1070,7 @@ function renderAdmin(stats, days) {
         <p class="section-kicker">Funnel</p>
         <div class="admin-rows">
           <div class="admin-row"><span>Visitor → started a scan</span><span></span><strong>${percent(conversion.visitorToScan)}</strong></div>
-          <div class="admin-row"><span>Scan → report opened again</span><span></span><strong>${percent(conversion.scanToReportView)}</strong></div>
+          <div class="admin-row"><span>Scan → audit opened again</span><span></span><strong>${percent(conversion.scanToReportView)}</strong></div>
           <div class="admin-row"><span>Visitor → account</span><span></span><strong>${percent(conversion.visitorToAccount)}</strong></div>
           <div class="admin-row"><span>Visitor → Plus reservation</span><span></span><strong>${percent(conversion.visitorToReservation)}</strong></div>
         </div>

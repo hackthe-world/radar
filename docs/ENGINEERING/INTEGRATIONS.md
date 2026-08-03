@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-01
+updated: 2026-08-03
 owner: backend
 ---
 
@@ -45,6 +45,11 @@ byte-for-byte what Clerk's own SDK does.
 MFA and social providers itself via dashboard configuration; Radar does not model
 them. A Clerk organization membership must never grant a Radar plan.
 
+**Production social provider.** Google OAuth is configured through the dedicated
+Google Cloud project `hacktheworld-radar`, with Clerk's callback as the only
+redirect URI. The app is published for external users. Unconfigured GitHub and
+GitLab providers are disabled so the sign-in surface never offers a broken path.
+
 ## Cloudflare Turnstile — abuse prevention
 
 **Purpose.** Keep anonymous scanning from becoming a free scanning API for
@@ -57,12 +62,31 @@ someone else's automation.
 **Applies to.** Guest scans and Plus reservations. Signed-in users are already
 rate-limited by account.
 
-**Currently off.** `REQUIRE_TURNSTILE="false"` so the frontend can ship before
-the widget is wired up. Only the daily quota limits abuse until it is on.
+**Currently on.** `REQUIRE_TURNSTILE="true"`; the frontend renders a managed
+widget for scans, Plus reservations and the sign-in gate.
 
 **Failure behaviour.** When enforcement is on, a verification failure or a
 missing secret **refuses the scan**. It fails closed, deliberately: an abuse
 control that fails open is worse than none.
+
+## Cloudflare Email Sending — Plus notifications
+
+**Purpose.** Notify the operator when a new Plus early-access reservation is
+stored. Re-submitting an existing email updates the row without sending a
+duplicate notification.
+
+**Binding.** Native `EMAIL` Worker binding. The route hardcodes
+`team@radar.hackthe.world` as the recipient; no request field can change it.
+Mail is sent from `radar@hackthe.world`; the `hackthe.world` sending domain is
+onboarded in Cloudflare Email Service. No API key or third-party runtime
+dependency exists.
+
+**Data sent.** The five answers already stored in `plus_reservations`, plus the
+queue position. User values are escaped before the HTML body is composed.
+
+**Failure behaviour.** The reservation remains successful and visible in
+`/admin`; the Worker logs the mail failure. A notification outage must not make
+the form lie that the already-stored reservation failed.
 
 ## The scan targets themselves
 
@@ -87,6 +111,6 @@ redirect hop. Read it before changing anything in `scanner/`.
 
 ## Not integrated
 
-- **Email.** Nothing sends mail. Clerk handles verification and password resets. There is no transactional email in Radar.
-- **PostHog / Sentry.** Named in the stack but not wired up. Logs are structured JSON in Workers observability, which is enough to launch. `docs/INTENT/METRICS.md` lists the events to emit when analytics arrives.
+- **PostHog / Sentry.** Not wired up. Product analytics are first-party in D1;
+  operational logs remain structured JSON in Workers observability.
 - **Payments.** Plus is a reservation list; there is no billing.

@@ -271,6 +271,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
  */
 .turnstile-slot { grid-column: 1 / -1; display: grid; justify-items: start; min-height: 0; line-height: 0; }
 .turnstile-slot:empty { display: none; }
+/* /account and /plus render the widget with `appearance: "always"`, so it needs
+   room and spacing like any other form field. The collapsing rules above exist
+   for the hero, where the widget is usually invisible. */
+.turnstile-slot-visible { min-height: 65px; margin: 4px 0 2px; line-height: normal; }
 .hero .turnstile-slot, .closing .turnstile-slot { justify-items: center; }
 .turnstile-slot iframe { color-scheme: dark; }
 

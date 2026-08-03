@@ -11,6 +11,8 @@ export interface Env {
   DB: D1Database;
   /** Static frontend served from ./frontend. */
   ASSETS: Fetcher;
+  /** Transactional notification when a new Plus reservation is stored. */
+  EMAIL?: SendEmail;
   /**
    * Service binding pointing at this same Worker.
    *
@@ -27,7 +29,7 @@ export interface Env {
   ENVIRONMENT: string;
   /** Absolute origin this deploy is reachable at. Used for report links and Clerk's azp check. */
   PUBLIC_BASE_URL: string;
-  /** "true" enforces Turnstile on guest scans. Any other value disables it. */
+  /** "true" enforces Turnstile on guest scans, Plus reservations and sign-in. */
   REQUIRE_TURNSTILE: string;
   /** Clerk publishable key (`pk_...`). Not secret — the frontend ships it. */
   CLERK_PUBLISHABLE_KEY?: string;
