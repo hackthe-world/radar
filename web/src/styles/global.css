@@ -155,7 +155,14 @@ button, a { -webkit-tap-highlight-color: transparent; }
   gap: calc(var(--u) * 3.467);
   width: min(var(--hero-max), calc(100% - var(--u) * 5.6));
   margin-inline: auto;
-  padding: calc(var(--u) * 1.733) 0 calc(var(--u) * 3.867);
+  /*
+   * Bottom padding is 2.7u, not the 3.867u the top-of-image spacing would
+   * suggest. The reference image is cropped at 941px, so it never showed what
+   * sits below the terminal — and at 3.867u the column plus padding came to
+   * 101.7% of `100svh - header` at every scale, putting the hero permanently
+   * ~10px past the fold. This is the 1.7%.
+   */
+  padding: calc(var(--u) * 1.733) 0 calc(var(--u) * 2.7);
 }
 
 /* The copy column sits slightly lower than the terminal in the reference. */
