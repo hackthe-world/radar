@@ -254,7 +254,15 @@ button, a { -webkit-tap-highlight-color: transparent; }
  * the layout does not jump when the widget appears, and collapses to nothing
  * when no site key is configured.
  */
-.turnstile-slot { grid-column: 1 / -1; display: grid; justify-items: start; }
+/*
+ * The slot must contribute no height until Turnstile has something to show.
+ * `:empty` is not enough on its own — Turnstile inserts a container div as soon
+ * as it renders, so the slot stops being empty while still looking blank, and
+ * it reserved ~80px that pushed the hero past the fold. Paired with
+ * `appearance: "interaction-only"` in app.js, this stays collapsed until a real
+ * challenge appears and gives the iframe its own height.
+ */
+.turnstile-slot { grid-column: 1 / -1; display: grid; justify-items: start; min-height: 0; line-height: 0; }
 .turnstile-slot:empty { display: none; }
 .hero .turnstile-slot, .closing .turnstile-slot { justify-items: center; }
 .turnstile-slot iframe { color-scheme: dark; }
