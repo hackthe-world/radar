@@ -48,6 +48,21 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
+    // Redirect plain HTTP here, in the Worker, rather than relying only on the
+    // Cloudflare edge.
+    //
+    // In practice the edge handles this before a request ever arrives, so this
+    // branch is dead for real traffic. It is not dead for the SELF binding: a
+    // self-scan reaches the Worker directly, the edge is not in the path, and
+    // without this Radar's own scan saw no http->https redirect and scored 0/5
+    // for it — the only check keeping it off S+. Relying on infrastructure you
+    // cannot see from inside the request is also just weaker than doing it
+    // yourself.
+    if (url.protocol === 'http:') {
+      url.protocol = 'https:';
+      return Response.redirect(url.toString(), 301);
+    }
+
     // Anything that is not the API belongs to the frontend. `run_worker_first`
     // in wrangler.toml means only /api/* reaches here first, but a direct hit on
     // a missing asset falls through, so route it back explicitly.

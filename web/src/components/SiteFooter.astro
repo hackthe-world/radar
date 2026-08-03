@@ -8,5 +8,6 @@ import homeContent from "../../../content/home.json";
   <nav aria-label="Footer navigation">
     <a href="/plus" data-link data-cms="home.json#footer.plus">{homeContent.footer.plus}</a>
     <a href="/account" data-link data-cms="home.json#footer.account">{homeContent.footer.account}</a>
+    <a href={`mailto:${homeContent.footer.contactEmail}`} data-cms="home.json#footer.contactEmail">{homeContent.footer.contactEmail}</a>
   </nav>
 </footer>

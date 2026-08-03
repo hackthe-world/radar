@@ -598,7 +598,7 @@ async function reportPage(id) {
 
 function renderReport(payload) {
   const { report, createdAt, expiresAt, permanent } = payload;
-  document.title = `${report.target.host} — Radar grade ${report.score.grade}`;
+  document.title = `RADAR | ${report.target.host} security audit`;
   const categories = [...new Set(report.findings.map((finding) => finding.category))];
   const notes = report.meta?.notes || [];
   main.innerHTML = `<section class="page-shell"><div class="container">
