@@ -56,7 +56,7 @@ The report is the product. Every finding must:
 
 Ten rules, no more.
 
-1. Title pattern: `<Page> — Radar` on the homepage; `<domain> security report — Radar` on `/scan/:id`
+1. Title pattern: `<Page> — Radar` on the homepage; `RADAR | <domain> security audit` on `/scan/:id`
 2. Meta description 140–160 characters, written per page, never templated from the H1
 3. One `<h1>` per page, matching the page's actual job
 4. OG image 1200×630. A report link pasted into Slack should show the domain, score and grade.

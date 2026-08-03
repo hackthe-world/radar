@@ -130,9 +130,9 @@ audit-log concept exists anywhere.
 | `sitemap.xml`, marketing pages only | `QUALITY.md` rule 8 | Fixed 2026-08-03 |
 | Report pages `noindex` | `QUALITY.md` rule 7 — "the most important rule here" | Fixed 2026-08-03 |
 | OG and Twitter meta tags | `QUALITY.md` rule 5 | Fixed 2026-08-03 |
-| **`/.well-known/security.txt`** | `QUALITY.md` rule 10 — "not having one is indefensible" | **Open** — needs a contact address that actually receives mail. Radar reports its absence on other sites. |
-| **OG image, 1200×630** | `QUALITY.md` rule 4 | **Open** — needs a design asset. Cards are `summary` until it exists; claiming `summary_large_image` without one renders broken. |
-| **Report page title pattern** | `QUALITY.md` rule 1 — `<domain> security report — Radar` | **Open** — currently `<domain> — Radar grade <G>`. |
+| `/.well-known/security.txt` | `QUALITY.md` rule 10 | Fixed 2026-08-03 — `security@radar.hackthe.world`, routed through the email-filter Worker to `mailbox@mx.inds.space` |
+| Report page title pattern | `QUALITY.md` rule 1 | Fixed 2026-08-03 — `RADAR \| <domain> security audit` |
+| **OG image, 1200×630** | `QUALITY.md` rule 4 | **Open** — cards are `summary` until the asset exists; claiming `summary_large_image` without one renders broken. |
 | **Hero claims "40+ security checks"; Radar runs 18** | Notion spec, Hero: *"do not claim 40+ until that many checks actually exist"* | **Open by owner decision**, 2026-08-03. See `INTENT/COPY.md`. Closes by adding checks. |
 
 ## Not gaps — deliberate

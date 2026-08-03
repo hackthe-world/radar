@@ -118,6 +118,8 @@
   "footer": {
     "tagline": "What your site tells strangers, in plain words.",
     "account": "Account",
-    "plus": "Plus early access"
+    "plus": "Plus early access",
+    "contactLabel": "Contact",
+    "contactEmail": "team@radar.hackthe.world"
   }
 }
