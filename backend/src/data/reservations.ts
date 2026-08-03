@@ -33,12 +33,25 @@ export async function reservePlusAccess(
   input: ReservationInput,
   now: number,
 ): Promise<ReservationResult> {
-  const existing = await db
-    .prepare('SELECT id, created_at FROM plus_reservations WHERE email = ?1')
-    .bind(input.email)
-    .first<{ id: string; created_at: number }>();
+  const id = generateId(12);
+  const inserted = await db
+    .prepare(
+      `INSERT INTO plus_reservations (id, email, domain, intended_use, customer_type, most_wanted_feature, user_id, created_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+       ON CONFLICT (email) DO NOTHING`,
+    )
+    .bind(id, input.email, input.domain, input.intendedUse, input.customerType, input.mostWantedFeature, input.userId, now)
+    .run();
 
-  if (existing !== null) {
+  if (inserted.meta.changes === 0) {
+    // Another request may have inserted this email first. The conflict-safe
+    // insert makes that race an ordinary repeat reservation.
+    const existing = await db
+      .prepare('SELECT id, created_at FROM plus_reservations WHERE email = ?1')
+      .bind(input.email)
+      .first<{ id: string; created_at: number }>();
+    if (existing === null) throw new Error('reservation conflict did not leave a row');
+
     // Re-submitting updates the answers but keeps the original place in line.
     await db
       .prepare(
@@ -54,15 +67,6 @@ export async function reservePlusAccess(
       alreadyReserved: true,
     };
   }
-
-  const id = generateId(12);
-  await db
-    .prepare(
-      `INSERT INTO plus_reservations (id, email, domain, intended_use, customer_type, most_wanted_feature, user_id, created_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
-    )
-    .bind(id, input.email, input.domain, input.intendedUse, input.customerType, input.mostWantedFeature, input.userId, now)
-    .run();
 
   return { id, position: await positionOf(db, now, id), alreadyReserved: false };
 }
