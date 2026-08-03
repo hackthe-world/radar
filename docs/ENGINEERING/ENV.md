@@ -116,6 +116,6 @@ Sign-in needs a Clerk development instance. Copy `.dev.vars.example` so
 - [x] Set `QUOTA_BYPASS_TOKEN` (temporary)
 - [x] Create the Turnstile widget and set `TURNSTILE_SECRET_KEY`
 - [x] Render Turnstile in the frontend and submit its token — scan forms, Plus reservation, sign-in gate
-- [ ] Set `TURNSTILE_SITE_KEY` to that widget's site key, confirm the widget renders, then flip `REQUIRE_TURNSTILE` to `"true"`
-- [ ] Turn on Clerk's own bot protection (Clerk dashboard → User & Authentication → Attack protection). Radar cannot gate Clerk's hosted sign-up; only Clerk can. See `docs/DECISIONS/0008`.
+- [x] `TURNSTILE_SITE_KEY` set and `REQUIRE_TURNSTILE` enabled — 2026-08-03
+- [x] Clerk's own bot protection is on (Clerk dashboard → User & Authentication → Attack protection), enabled 2026-08-03. Radar cannot gate Clerk's hosted sign-up; only Clerk can. See `docs/DECISIONS/0008`.
 - [ ] Create `radar-db-beta` and fill in its id
