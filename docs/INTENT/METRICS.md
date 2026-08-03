@@ -1,5 +1,5 @@
 ---
-updated: 2026-07-31
+updated: 2026-08-03
 owner: product
 ---
 
@@ -37,48 +37,80 @@ anything.
 
 ## Baselines
 
-None yet. Nothing has launched. **Record the first week's numbers here** — a
-baseline written down after the fact is a number someone chose, not one that
-happened.
+None yet. **Record the first week's numbers here** — a baseline written down
+after the fact is a number someone chose, not one that happened.
+
+Nothing can accumulate while Cloudflare Access sits in front of the site: a
+visitor who never reaches Radar is a visitor who is never counted, and the
+dashboard will read zero for reasons that have nothing to do with the product.
+**The first honest week starts the day Access comes off.**
 
 ## Canonical event names
 
 Custom events only. No autocapture: it produces volume, not answers, and it
 would record scan targets as page URLs.
 
-| Event | Properties |
-|---|---|
-| `scan_started` | `authenticated`, `plan` |
-| `scan_completed` | `grade`, `score`, `duration_ms`, `plan`, `reachable` |
-| `scan_blocked` | `reason` (`quota_exceeded` / `invalid_target` / `turnstile_failed`), `plan` |
-| `report_viewed` | `is_owner`, `plan`, `age_hours` |
-| `report_shared` | `method` (`copy_link` / `native_share`) |
-| `report_expired_hit` | `plan` |
-| `upgrade_prompt_shown` | `surface`, `reason` |
-| `upgrade_prompt_clicked` | `surface`, `reason` |
-| `signin_started` | `screen_hint`, `from_surface` |
-| `signin_completed` | `new_account` |
-| `site_saved` | `plan` |
-| `plus_reserved` | `customer_type`, `most_wanted_feature`, `position` |
+Who emits an event decides whether it can be trusted, so the table says.
+Browser-reported events are behavioural and nobody gains by forging one.
+Worker-emitted events state a business outcome and are written from inside the
+handler that performed it — `POST /api/events` refuses them.
 
-`most_wanted_feature` on `plus_reserved` is the highest-value field in this
-table. It is the direct answer to "what should we build first", collected from
-people who raised their hand.
+| Event | Emitted by | Properties |
+|---|---|---|
+| `page_view` | browser | `surface` |
+| `scan_started` | browser | `authenticated` |
+| `scan_completed` | Worker | `grade`, `score`, `duration_ms`, `plan`, `reachable` |
+| `scan_blocked` | Worker | `reason` (the API error code — `quota_exceeded`, `invalid_target`, `turnstile_failed`, `scan_failed`), `plan` |
+| `report_viewed` | Worker | `is_owner`, `plan`, `age_hours` |
+| `report_shared` | browser | `method` (`copy_link` / `native_share`) |
+| `report_expired_hit` | Worker | `plan` |
+| `upgrade_prompt_shown` | browser | `surface`, `reason` |
+| `upgrade_prompt_clicked` | browser | `surface`, `reason` |
+| `signin_started` | browser | `screen_hint`, `from_surface` |
+| `signin_completed` | Worker | `new_account` |
+| `site_saved` | Worker | `plan` |
+| `plus_reserved` | Worker | `customer_type`, `position` |
+
+`most_wanted_feature` is the highest-value field there is — the direct answer to
+"what should we build first", from people who raised their hand. It is
+deliberately **not** an event property. It is free text a person typed, it is
+already in `plus_reservations`, and `GET /api/stats` reads it from there
+verbatim. Copying unbounded user-authored text into the analytics table would
+gain nothing and is exactly the field somebody eventually pastes an email into.
+
+`backend/src/lib/analytics.ts` is the executable copy of this table. A name or
+property that is not in it is dropped at the boundary, so the two cannot drift
+into a metric that is quietly half its real size.
 
 ## Never record
 
-- **The scanned domain, in analytics.** It is in D1 where it belongs, tied to a scan the user asked for. In a third-party analytics tool it is someone's infrastructure list.
+- **The scanned domain.** It is in the `scans` table where it belongs, tied to a scan the user asked for. In the `events` table it is a list of other people's infrastructure. `tests/unit/analytics.test.ts` fails if a property that could carry one is ever added.
 - **Email addresses.** User id only.
 - **Findings or evidence.** The report contains a live list of a site's weaknesses. It does not leave Radar.
 - **Session tokens or Clerk ids.**
+- **IP addresses.** Used to derive the daily visitor hash and then discarded. Never stored.
+- **Page paths.** `page_view` carries a route name (`home`, `scan`, `plus`), never a URL — `/scan/<id>` resolves to a scanned domain, and storing the path would smuggle one in.
 
 ## Instrumentation status
 
-Not wired up. PostHog and Sentry are in the stack but not integrated — see
-`docs/ENGINEERING/INTEGRATIONS.md`.
+**Live since 2026-08-03.** Every event in the table above is recorded.
 
-Today the backend emits structured JSON logs (`scan_completed`,
-`signin_completed`, `plus_reservation`) to Workers observability, which covers
-the health metrics. The business metrics need a frontend analytics integration;
-the table above is the contract for it, so client and server agree on names from
-the first event.
+First-party, in the same D1 database as everything else. No PostHog, no Sentry,
+no third-party script. Three reasons, in `DECISIONS/0009`: a tracker on the
+homepage would fail Radar's own scan and put a foreign origin in the CSP; no
+cookie means no consent banner between a visitor and the scan button; and the
+interesting joins are against `scans` and `plus_reservations`, which are already
+here.
+
+Read it at **`/admin`**, or `GET /api/stats?days=30`. Access is by Clerk user id
+in `ADMIN_CLERK_USER_IDS`; empty means nobody.
+
+**Visitors are counted per UTC day and summed.** The identifier is
+HMAC(daily salt, IP + user agent), and the salt is regenerated every night and
+kept only in D1 — so a returning visitor counts once per day and no query can
+link them across days. That is the price of not setting a cookie, it is stated
+in `window.note` on every response, and it is the one number here that means
+something slightly different from what its name suggests.
+
+Health metrics remain in Workers observability as structured JSON logs; those
+answer "is Radar working", which is a different question from this file's.

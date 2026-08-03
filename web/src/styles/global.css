@@ -439,6 +439,49 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .toast { position: fixed; right: 20px; bottom: 20px; z-index: 40; max-width: min(420px, calc(100% - 40px)); padding: 15px 18px; border: 1px solid #566e14; border-radius: 9px; background: #0c100b; box-shadow: 0 18px 50px rgba(0,0,0,.45); }
 
 /*
+ * Operator dashboard (/admin).
+ *
+ * Reuses .metric, .data-row, .filter and the existing tokens rather than
+ * introducing a second visual language for an internal page — the point of the
+ * dashboard is the numbers, and a page that looks like the product is one fewer
+ * thing to maintain. The chart is CSS-only: a chart library would be a
+ * third-party script on a site whose argument is that those deserve suspicion,
+ * and it would have to be named in Radar's own CSP.
+ */
+.report-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
+
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+.stat-tile { padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.stat-tile strong { display: block; color: var(--acid); font: 800 1.9rem/1 var(--mono); }
+.stat-tile span { display: block; margin-top: 8px; }
+.stat-tile small { display: block; margin-top: 5px; color: var(--muted); font-size: .78rem; }
+
+.admin-note, .admin-hint { max-width: 760px; margin: 0 0 8px; color: var(--muted); font-size: .88rem; line-height: 1.6; }
+.admin-empty { padding: 20px; border: 1px dashed #3b443c; border-radius: 10px; color: var(--muted); }
+
+/* Fixed height, because the bars carry the shape and a chart that resizes with
+   its own data has no readable trend. */
+.admin-chart { display: flex; align-items: flex-end; gap: 3px; height: 180px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.admin-bar { position: relative; flex: 1 1 0; min-width: 2px; height: 100%; }
+.admin-bar span { position: absolute; bottom: 0; left: 0; width: 100%; border-radius: 2px 2px 0 0; }
+.admin-bar-views { background: #2f4a06; }
+.admin-bar-visitors { background: var(--acid); opacity: .85; }
+.admin-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 10px; color: var(--muted); font: .78rem/1 var(--mono); }
+.admin-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.key { width: 10px; height: 10px; border-radius: 2px; }
+.key-visitors { background: var(--acid); }
+.key-views { background: #2f4a06; }
+
+.admin-id { display: inline-block; padding: 10px 14px; border: 1px solid var(--line-bright); border-radius: 8px; background: #0d1207; color: var(--acid); font: .9rem/1 var(--mono); overflow-wrap: anywhere; user-select: all; }
+
+.admin-rows { display: grid; gap: 8px; }
+.admin-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(0, 1.1fr) auto; align-items: center; gap: 14px; padding: 13px 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
+.admin-row > span:first-child { overflow-wrap: anywhere; }
+.admin-row strong { color: var(--acid); font-family: var(--mono); }
+.admin-row-bar { height: 6px; border-radius: 3px; background: #161c16; }
+.admin-row-bar i { display: block; height: 100%; border-radius: 3px; background: var(--acid-soft); }
+
+/*
  * The authored line break in the subhead only holds at the reference width.
  * Narrower than this the first line wraps anyway and the break lands
  * mid-sentence, so drop it and let the text flow.
@@ -465,6 +508,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .card-grid, .benefit-grid { grid-template-columns: repeat(2, 1fr); }
   .report-preview { grid-template-columns: 1fr; }
   .account-grid, .reservation-layout { grid-template-columns: 1fr; }
+  .stat-grid { grid-template-columns: repeat(2, 1fr); }
 }
 
 @media (max-width: 900px) {
@@ -509,5 +553,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .terminal-body { padding: 19px; }
   .terminal-check { gap: 12px; }
   .proof-pill { font-size: .82rem; }
-  .summary-row, .metric-grid { grid-template-columns: 1fr; }
+  .summary-row, .metric-grid, .stat-grid { grid-template-columns: 1fr; }
+  .admin-row { grid-template-columns: 1fr auto; }
+  .admin-row-bar { display: none; }
 }

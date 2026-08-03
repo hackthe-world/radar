@@ -121,6 +121,30 @@ audit-log concept exists anywhere.
 | Account: plan, scans remaining, recent scans, saved websites, upgrade, sign out | Shipped |
 | Plus reservation: email, domain, intended use, customer type, most-wanted feature | Shipped |
 | 25-seat onboarding limit | Shipped — real count from `/api/plus/status` |
+| Report sharing: copy link / Web Share | Shipped 2026-08-03 — the north star had no surface behind it until this |
+| Operator dashboard at `/admin` | Shipped 2026-08-03 — not in the spec; see below |
+
+## Product analytics — added beyond the spec
+
+The Notion spec does not ask for analytics. It was built anyway, because the
+spec's own success criteria are unmeasurable without it and the first real
+decision Radar faces is whether to keep going.
+
+| Capability | Status |
+|---|---|
+| Visitors, page views, per-day trend | Shipped — no cookie, no third-party script |
+| Scans started / completed / blocked, with the reason for each refusal | Shipped |
+| Report views, split by whether the viewer ran the scan | Shipped — the shareable-link loop, measured |
+| Report shares (`copy_link` / `native_share`) | Shipped |
+| Sign-in started → account created | Shipped |
+| Plus reservations by customer type, and every most-wanted-feature answer verbatim | Shipped |
+| Grade distribution and median score of scanned sites | Shipped — tells us whether the scoring is calibrated or everything is an F |
+| Referrers and countries | Shipped |
+| Conversion rates between each step | Shipped |
+| Cross-day retention (is the same person back next week?) | **Deliberately impossible** — the visitor identifier rotates nightly. Measuring it means accounts, not tracking. See `DECISIONS/0009`. |
+
+`docs/INTENT/METRICS.md` is the contract; `backend/src/lib/analytics.ts` is the
+executable copy of it.
 
 ## Gaps — spec expected these now
 

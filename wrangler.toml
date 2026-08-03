@@ -50,6 +50,17 @@ TURNSTILE_SITE_KEY = "0x4AAAAAAED-VXu3Sdy9n9xu"
 # missing token with nothing on screen to solve. See docs/DECISIONS/0008.
 # Site key set and widget verified invisible in production 2026-08-03.
 REQUIRE_TURNSTILE = "true"
+# Comma-separated Clerk user ids that may read GET /api/stats and open /admin.
+#
+# EMPTY MEANS NOBODY. That is deliberate — the endpoint reads every metric and
+# every Plus reservation answer, so a deploy that loses this var must hide the
+# dashboard rather than publish it.
+#
+# It is empty right now because the production Clerk instance has no users:
+# there is no id to put here until someone signs in. Sign in at
+# radar.hackthe.world/account, open /admin, and the page prints the Clerk id to
+# paste here — see docs/ENGINEERING/ENV.md.
+ADMIN_CLERK_USER_IDS = ""
 
 [[d1_databases]]
 binding = "DB"

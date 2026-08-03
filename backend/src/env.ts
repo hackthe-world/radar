@@ -38,6 +38,13 @@ export interface Env {
    * why REQUIRE_TURNSTILE must not be "true" while this is unset.
    */
   TURNSTILE_SITE_KEY?: string;
+  /**
+   * Comma-separated Clerk user ids allowed to read GET /api/stats and the
+   * /admin dashboard. Empty or unset means nobody — the analytics endpoint
+   * fails closed rather than open. Not a secret: it is a list of opaque ids,
+   * and it decides nothing on its own without a valid Clerk session.
+   */
+  ADMIN_CLERK_USER_IDS?: string;
 
   // --- Secrets (never in wrangler.toml, never logged) ---------------------
   /** Clerk Backend API key (`sk_...`). Required for sign-in. */

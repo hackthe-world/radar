@@ -13,6 +13,7 @@ import { json, readJsonObject } from '../lib/http.js';
 import { optionalString, requireString } from '../lib/validate.js';
 import type { RequestContext } from '../router.js';
 import { parseScanTarget } from '../scanner/target.js';
+import { track } from '../track.js';
 
 export async function listSites(context: RequestContext): Promise<Response> {
   const user = requireUser(context.actor);
@@ -36,6 +37,10 @@ export async function createSite(context: RequestContext): Promise<Response> {
     label,
     now: Math.floor(context.now.getTime() / 1000),
   });
+
+  // The "saved" half of the north star. The host is not recorded — the saved
+  // site itself is in `saved_sites`; this only says that saving happened.
+  track(context, [{ name: 'site_saved', surface: 'account', props: { plan: context.actor.plan } }]);
 
   return json({ site }, { status: 201 });
 }

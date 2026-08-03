@@ -13,6 +13,7 @@ import { clientIp, json, readJsonObject } from '../lib/http.js';
 import { logInfo } from '../lib/log.js';
 import { optionalString, requireEmail, requireEnum } from '../lib/validate.js';
 import type { RequestContext } from '../router.js';
+import { track } from '../track.js';
 import { verifyTurnstile } from '../lib/turnstile.js';
 
 /** The onboarding limit from the launch plan. Real number, not a fake scarcity dial. */
@@ -42,6 +43,13 @@ export async function reservePlus(context: RequestContext): Promise<Response> {
     customerType,
     repeat: result.alreadyReserved,
   });
+
+  // Only a first reservation is a conversion. Someone editing their answers is
+  // not a second customer, and counting it would inflate the one number the
+  // "keep building this?" decision leans on hardest.
+  if (!result.alreadyReserved) {
+    track(context, [{ name: 'plus_reserved', surface: 'plus', props: { customer_type: customerType, position: result.position } }]);
+  }
 
   return json(
     {

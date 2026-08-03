@@ -10,16 +10,19 @@ import { GUEST_ACTOR, resolveActor } from './auth.js';
 import type { Env } from './env.js';
 import { environmentOf } from './env.js';
 import { errorResponse } from './lib/http.js';
-import { logApiError, type LogContext } from './lib/log.js';
+import { logApiError, logInfo, type LogContext } from './lib/log.js';
 import { toApiError } from './lib/errors.js';
 import { withSecurityHeaders } from './lib/security-headers.js';
 import { Router, type RequestContext } from './router.js';
+import { track } from './track.js';
 import { getMe } from './routes/account.js';
 import { postAuthChallenge } from './routes/challenge.js';
+import { postEvents } from './routes/events.js';
 import { getCatalogue, getHealth } from './routes/meta.js';
 import { plusStatus, reservePlus } from './routes/reservations.js';
 import { claimScans, getScan, postScan } from './routes/scan.js';
 import { createSite, deleteSite, listSites } from './routes/sites.js';
+import { getStats } from './routes/stats.js';
 
 export const router = new Router()
   .get('/api/health', getHealth)
@@ -28,6 +31,8 @@ export const router = new Router()
   .get('/api/scan/:id', getScan)
   .post('/api/scans/claim', claimScans)
   .post('/api/auth/challenge', postAuthChallenge)
+  .post('/api/events', postEvents)
+  .get('/api/stats', getStats)
   .get('/api/me', getMe)
   .get('/api/sites', listSites)
   .post('/api/sites', createSite)
@@ -90,6 +95,16 @@ export default {
       const actor = PUBLIC_ROUTES.has(url.pathname) ? GUEST_ACTOR : await resolveActor(request, env, Math.floor(now.getTime() / 1000));
 
       const context: RequestContext = { request, env, ctx, url, params, actor, log, now };
+
+      // A sign-up is visible for exactly one request — the one where the Radar
+      // account row was created. Recorded here rather than in a route because
+      // no route owns it: Clerk handles registration, and whichever API call
+      // the new account happens to make first is the one that sees it.
+      if (actor.justCreated) {
+        logInfo(log, 'signin_completed', { userId: actor.user?.id });
+        track(context, [{ name: 'signin_completed', props: { new_account: true } }]);
+      }
+
       const response = await handler(context);
       response.headers.set('X-Request-Id', requestId);
       return response;
