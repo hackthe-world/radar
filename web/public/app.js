@@ -216,6 +216,11 @@ async function mountTurnstile(slot, action, onChange = () => {}) {
     sitekey: config.siteKey,
     action,
     theme: "dark",
+    // `interaction-only` renders nothing for a visitor who passes silently, and
+    // shows the challenge only when one is actually required. A always-visible
+    // widget reserves ~80px, which pushed the hero past the fold — and asks
+    // every human to look at a box that had nothing to say to them.
+    appearance: "interaction-only",
     callback: (token) => { state.token = token; onChange(token); },
     "expired-callback": () => { state.token = null; onChange(null); },
     "timeout-callback": () => { state.token = null; onChange(null); },
@@ -769,12 +774,26 @@ function notFoundPage() {
   bindLinks();
 }
 
+/**
+ * Report pages must never be indexed.
+ *
+ * A report is a live list of a real website's weaknesses. Indexed, the set of
+ * them is a searchable vulnerability database of other people's infrastructure.
+ * robots.txt disallows /scan/ too — this is the second lock, because a crawler
+ * that already has the page cannot be un-told.
+ */
+function setIndexable(indexable) {
+  const tag = document.querySelector('meta[name="robots"]');
+  if (tag) tag.setAttribute("content", indexable ? "index, follow" : "noindex, nofollow");
+}
+
 async function renderRoute() {
   if (!main) return;
   // Every page below replaces main.innerHTML, which destroys widget containers
   // without Turnstile knowing. Dispose first so it is not left holding them.
   disposeTurnstileWidgets();
   const route = routeFor(location.pathname);
+  setIndexable(route.name === "home" || route.name === "plus");
   if (route.name === "home") homePage();
   else if (route.name === "scan") await reportPage(route.id);
   else if (route.name === "account") await accountPage();

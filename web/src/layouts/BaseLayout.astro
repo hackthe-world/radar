@@ -24,6 +24,25 @@ const {
     <meta name="description" content={description} />
     <link rel="canonical" href={Astro.site} />
     <title>{title}</title>
+
+    <!--
+      One static document serves every route, so these describe the homepage.
+      app.js overrides `robots` to noindex on /scan/:id — report pages list a
+      real website's weaknesses and must never be indexed. robots.txt disallows
+      /scan/ as well; belt and braces, because this one is not recoverable once
+      a crawler has it.
+    -->
+    <meta name="robots" content="index, follow" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Radar" />
+    <meta property="og:url" content={Astro.site} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <!-- summary, not summary_large_image: there is no 1200x630 asset yet, and
+         claiming a large card without one renders as a broken preview. -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
