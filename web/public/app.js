@@ -252,6 +252,36 @@ function turnstileTokenFor(handle) {
   return handle.required ? false : null;
 }
 
+/**
+ * Wait for a token that is on its way.
+ *
+ * The widget is `interaction-only`, so a low-risk visitor never sees it — it
+ * solves silently a moment after load. Someone who clicks Scan inside that
+ * window has nothing on screen to "complete", so telling them to complete a
+ * challenge would be nonsense. Wait for the token instead, and only fail if it
+ * genuinely never arrives.
+ *
+ * Resolves to the token, `null` when none is needed, or `false` on timeout.
+ */
+function awaitTurnstileToken(handle, timeoutMs = 9000) {
+  const immediate = turnstileTokenFor(handle);
+  if (immediate !== false) return Promise.resolve(immediate);
+
+  return new Promise((resolve) => {
+    const startedAt = Date.now();
+    const poll = () => {
+      if (handle.token) return resolve(handle.token);
+      if (Date.now() - startedAt >= timeoutMs) return resolve(false);
+      window.setTimeout(poll, 150);
+    };
+    poll();
+  });
+}
+
+/** Copy for the one case where verification never completes. */
+const TURNSTILE_TIMEOUT_MESSAGE =
+  "Radar could not verify your browser. Reload the page and try again — an extension or network filter may be blocking the check.";
+
 function navigate(path) {
   history.pushState({}, "", path);
   renderRoute();
@@ -298,6 +328,13 @@ function bindScanForm(id) {
   let turnstile = null;
   mountTurnstile(form.querySelector(".turnstile-slot"), "scan").then((handle) => { turnstile = handle; });
 
+  const buttonPath = id === "closing-scan" ? "closing.scanButton" : "hero.scanButton";
+  const buttonLabel = id === "closing-scan" ? homeContent.closing.scanButton : homeContent.hero.scanButton;
+  const resetScanButton = () => {
+    form.querySelector("button").innerHTML =
+      `<span data-cms="home.json#${buttonPath}">${escapeHtml(buttonLabel)}</span> <span aria-hidden="true">→</span>`;
+  };
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = form.querySelector("button");
@@ -310,16 +347,24 @@ function bindScanForm(id) {
       return;
     }
 
-    const turnstileToken = turnstileTokenFor(turnstile);
+    button.disabled = true;
+    message.dataset.kind = "success";
+
+    let turnstileToken = turnstileTokenFor(turnstile);
     if (turnstileToken === false) {
-      message.dataset.kind = "error";
-      message.textContent = "Complete the verification challenge above, then scan.";
-      return;
+      button.textContent = "Verifying…";
+      message.textContent = "Checking your browser.";
+      turnstileToken = await awaitTurnstileToken(turnstile);
+      if (turnstileToken === false) {
+        message.dataset.kind = "error";
+        message.textContent = TURNSTILE_TIMEOUT_MESSAGE;
+        button.disabled = false;
+        resetScanButton();
+        return;
+      }
     }
 
-    button.disabled = true;
     button.textContent = "Scanning…";
-    message.dataset.kind = "success";
     message.textContent = "Reading what the website tells anyone who asks. This can take up to 12 seconds.";
 
     try {
@@ -342,9 +387,7 @@ function bindScanForm(id) {
       // Turnstile tokens are single-use; siteverify consumed this one whether
       // the scan succeeded or not, so a retry needs a fresh challenge.
       turnstile?.reset();
-      const buttonPath = id === "closing-scan" ? "closing.scanButton" : "hero.scanButton";
-      const buttonLabel = id === "closing-scan" ? homeContent.closing.scanButton : homeContent.hero.scanButton;
-      button.innerHTML = `<span data-cms="home.json#${buttonPath}">${escapeHtml(buttonLabel)}</span> <span aria-hidden="true">→</span>`;
+      resetScanButton();
     }
   });
 }
@@ -665,13 +708,18 @@ function bindClerkButton() {
       message.textContent = text;
     };
 
-    const turnstileToken = turnstileTokenFor(turnstile);
+    signIn.disabled = true;
+    let turnstileToken = turnstileTokenFor(turnstile);
     if (turnstileToken === false) {
-      setMessage("Complete the verification challenge above, then continue.");
-      return;
+      setMessage("Checking your browser.", "success");
+      turnstileToken = await awaitTurnstileToken(turnstile);
+      if (turnstileToken === false) {
+        setMessage(TURNSTILE_TIMEOUT_MESSAGE);
+        signIn.disabled = false;
+        return;
+      }
     }
 
-    signIn.disabled = true;
     try {
       // Verified server-side before Clerk's UI opens. This gates Radar's own
       // account-creation path; Clerk's hosted pages are covered by Clerk's
@@ -742,17 +790,25 @@ async function reservePlus(event) {
   if (!form.reportValidity()) return;
 
   const turnstile = form.__turnstile ?? null;
-  const turnstileToken = turnstileTokenFor(turnstile);
+  button.disabled = true;
+  message.dataset.kind = "success";
+  message.textContent = "";
+
+  let turnstileToken = turnstileTokenFor(turnstile);
   if (turnstileToken === false) {
-    message.dataset.kind = "error";
-    message.textContent = "Complete the verification challenge above, then reserve.";
-    return;
+    message.textContent = "Checking your browser.";
+    turnstileToken = await awaitTurnstileToken(turnstile);
+    if (turnstileToken === false) {
+      message.dataset.kind = "error";
+      message.textContent = TURNSTILE_TIMEOUT_MESSAGE;
+      button.disabled = false;
+      return;
+    }
   }
 
   const data = Object.fromEntries(new FormData(form));
   Object.keys(data).forEach((key) => { if (!data[key]) delete data[key]; });
   if (turnstileToken) data.turnstileToken = turnstileToken;
-  button.disabled = true;
   message.textContent = "";
   try {
     const result = await api("/api/plus/reserve", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });

@@ -48,7 +48,8 @@ TURNSTILE_SITE_KEY = "0x4AAAAAAED-VXu3Sdy9n9xu"
 # Enforcement. Must not be "true" unless TURNSTILE_SITE_KEY above is set and the
 # widget is confirmed rendering — otherwise every guest scan is refused for a
 # missing token with nothing on screen to solve. See docs/DECISIONS/0008.
-REQUIRE_TURNSTILE = "false"
+# Site key set and widget verified invisible in production 2026-08-03.
+REQUIRE_TURNSTILE = "true"
 
 [[d1_databases]]
 binding = "DB"

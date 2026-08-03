@@ -163,8 +163,8 @@ Once, before this is really live:
 - [x] Create the Turnstile widget and set `TURNSTILE_SECRET_KEY`
 - [x] Render Turnstile in the frontend and send its token — scan forms, Plus form, sign-in gate
 - [x] Confirm Radar scores A or better on its own scan — 100/105, grade S, 2026-08-02
-- [ ] Set the `TURNSTILE_SITE_KEY` variable, confirm the widget renders, **then** flip `REQUIRE_TURNSTILE` to `"true"`. In that order — enforcement without a site key rejects every guest scan with no widget on screen to solve.
-- [ ] Turn on Clerk's own bot protection (Clerk dashboard → User & Authentication → Attack protection). Radar cannot gate Clerk's hosted sign-up; only Clerk can. See `DECISIONS/0008`.
+- [x] Set `TURNSTILE_SITE_KEY`, confirm the widget renders, then flip `REQUIRE_TURNSTILE` to `"true"` — done 2026-08-03
+- [x] Clerk bot protection enabled 2026-08-03
 - [ ] Decide what happens to the Cloudflare Access application in front of `radar.hackthe.world`. While it is there the site is private — deliberately, for now.
 
 Until the Clerk secrets are set, scanning works and any request carrying a
