@@ -270,8 +270,15 @@ function scanForm(id, compact = false) {
   return `
     <form class="scan-form" id="${id}" novalidate>
       <div class="terminal-input">
-        <label for="${id}-url">radar@HackTheWorld:~$&nbsp; <span>scan</span></label>
-        <input id="${id}-url" name="url" type="text" inputmode="url" autocomplete="url" maxlength="255" placeholder="${escapeHtml(homeContent.hero.placeholder)}" aria-describedby="${id}-message" required />
+        <label for="${id}-url">${escapeHtml(homeContent.terminal.prompt)}&nbsp; <span data-cms="home.json#hero.commandName">${escapeHtml(homeContent.hero.commandName)}</span></label>
+        <!-- The input's placeholder is a single space: enough for
+             :placeholder-shown to match, invisible on screen. The visible
+             resting state is .terminal-ghost, which can carry the block cursor
+             that a ::placeholder cannot. -->
+        <span class="terminal-field">
+          <input id="${id}-url" name="url" type="text" inputmode="url" autocomplete="url" maxlength="255" placeholder=" " aria-label="Website domain to scan" aria-describedby="${id}-message" required />
+          <span class="terminal-ghost" aria-hidden="true"><span data-cms="home.json#hero.placeholder">${escapeHtml(homeContent.hero.placeholder)}</span><i class="terminal-cursor"></i></span>
+        </span>
       </div>
       <div class="turnstile-slot" id="${id}-turnstile"></div>
       <button class="button" type="submit"><span data-cms="home.json#${buttonPath}">${escapeHtml(buttonLabel)}</span> <span aria-hidden="true">→</span></button>
@@ -382,9 +389,10 @@ function homePage() {
     <section class="hero" id="scan">
       <div>
         <h1><span data-cms="home.json#hero.firstLine">${escapeHtml(homeContent.hero.firstLine)}</span> <em data-cms="home.json#hero.firstAccent">${escapeHtml(homeContent.hero.firstAccent)}</em> <span data-cms="home.json#hero.secondLine">${escapeHtml(homeContent.hero.secondLine)}</span> <span class="hero-accent" data-cms="home.json#hero.secondAccent">${escapeHtml(homeContent.hero.secondAccent)}</span></h1>
-        <!-- One flowing paragraph, not two <br>-separated lines: a hard break
-             lands mid-clause at every width except the one it was authored for. -->
-        <p class="hero-subhead"><span data-cms="home.json#hero.bodyFirstLine">${escapeHtml(homeContent.hero.bodyFirstLine)}</span> <span data-cms="home.json#hero.bodySecondLine">${escapeHtml(homeContent.hero.bodySecondLine)}</span></p>
+        <!-- The <br> reproduces the authored two-line break at the reference
+             width. CSS drops it below 1400px, where the first line wraps on its
+             own and a hard break would land mid-clause. -->
+        <p class="hero-subhead"><span data-cms="home.json#hero.bodyFirstLine">${escapeHtml(homeContent.hero.bodyFirstLine)}</span><br /> <span data-cms="home.json#hero.bodySecondLine">${escapeHtml(homeContent.hero.bodySecondLine)}</span></p>
         ${scanForm("hero-scan")}
         <div class="proof-row" aria-label="Scan benefits">
           <span class="proof-pill"><i class="proof-icon proof-user" aria-hidden="true"></i><span data-cms="home.json#hero.proofNoSignIn">${escapeHtml(homeContent.hero.proofNoSignIn)}</span></span>

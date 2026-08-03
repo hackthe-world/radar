@@ -13,7 +13,9 @@ import { describe, expect, it } from 'vitest';
 import type { Env } from '../../backend/src/env.js';
 import { clerkFrontendOrigin } from '../../backend/src/lib/clerk.js';
 import { withSecurityHeaders } from '../../backend/src/lib/security-headers.js';
+import { checkClickjacking } from '../../backend/src/scanner/checks/headers.js';
 import { evaluateCspStrength, parseCsp } from '../../backend/src/scanner/csp.js';
+import { buildContext } from './helpers.js';
 
 /** `pk_live_` + base64url("clerk.radar.hackthe.world$") — the production key. */
 const PUBLISHABLE_KEY = 'pk_live_Y2xlcmsucmFkYXIuaGFja3RoZS53b3JsZCQ';
@@ -55,11 +57,27 @@ describe('Radar’s own security headers', () => {
       'Strict-Transport-Security',
       'X-Content-Type-Options',
       'Referrer-Policy',
-      'X-Frame-Options',
       'Permissions-Policy',
     ]) {
       expect(headers.get(name), `${name} is missing`).toBeTruthy();
     }
+  });
+
+  it('scores full clickjacking marks through frame-ancestors, without X-Frame-Options', () => {
+    // XFO has no allowlist — `ALLOW-FROM` is dead in every browser — so `DENY`
+    // would block the CMS preview iframe whatever the CSP said. An explicit
+    // frame-ancestors list scores 5/5; XFO alone would score 4/5. Sending both
+    // is the trap: it costs nothing in score and silently breaks preview.
+    const headers = headersFor();
+    expect(headers.get('X-Frame-Options')).toBeNull();
+
+    const csp = parseCsp(headers.get('Content-Security-Policy') ?? '');
+    const finding = checkClickjacking(
+      buildContext({ headers: {} }),
+      { csp, fromMeta: false, reportOnlyRaw: null },
+    );
+    expect(finding.points).toEqual({ earned: 5, max: 5 });
+    expect(csp.raw).toContain('https://cms.inds.space');
   });
 
   it('scores full marks against its own CSP strength evaluator', () => {

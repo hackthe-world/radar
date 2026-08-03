@@ -42,8 +42,12 @@ custom_domain = true
 [vars]
 ENVIRONMENT = "production"
 PUBLIC_BASE_URL = "https://radar.hackthe.world"
-# Turnstile enforcement on guest scans. Flip to "true" once the frontend renders
-# the widget and TURNSTILE_SECRET_KEY is set. See docs/ENGINEERING/ENV.md.
+# Turnstile widget key. Public by design — the browser needs it. Served to the
+# frontend by GET /api/catalogue so there is only ever one copy.
+TURNSTILE_SITE_KEY = "0x4AAAAAAED-VXu3Sdy9n9xu"
+# Enforcement. Must not be "true" unless TURNSTILE_SITE_KEY above is set and the
+# widget is confirmed rendering — otherwise every guest scan is refused for a
+# missing token with nothing on screen to solve. See docs/DECISIONS/0008.
 REQUIRE_TURNSTILE = "false"
 
 [[d1_databases]]
