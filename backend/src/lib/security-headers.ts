@@ -27,6 +27,18 @@ const INSIGHTS_SCRIPT_ORIGIN = 'https://static.cloudflareinsights.com';
 const INSIGHTS_BEACON_ORIGIN = 'https://cloudflareinsights.com';
 /** Clerk serves user avatars from its own image hosts. */
 const CLERK_IMAGE_ORIGINS = ['https://img.clerk.com', 'https://images.clerk.dev'];
+/**
+ * The CMS that renders a live preview of this site in an iframe.
+ *
+ * This is why there is no `X-Frame-Options` header: XFO has no allowlist —
+ * `ALLOW-FROM` was removed from every major browser — so `DENY` would block the
+ * CMS no matter what the CSP said. `frame-ancestors` with an explicit origin
+ * does the same job with the precision XFO never had, and Radar's own
+ * clickjacking check scores a non-wildcard `frame-ancestors` list at full
+ * marks. Adding XFO back would cost nothing in score and silently break
+ * preview.
+ */
+const FRAME_ANCESTORS = ['https://cms.inds.space'];
 
 function contentSecurityPolicy(env: Env): string {
   // Derived from CLERK_PUBLISHABLE_KEY rather than hardcoded, so rotating the
@@ -43,7 +55,7 @@ function contentSecurityPolicy(env: Env): string {
     "default-src 'self'",
     "base-uri 'self'",
     "object-src 'none'",
-    "frame-ancestors 'none'",
+    `frame-ancestors ${FRAME_ANCESTORS.join(' ')}`,
     "form-action 'self'",
     `script-src ${script.join(' ')}`,
     `connect-src ${connect.join(' ')}`,
@@ -69,9 +81,7 @@ export function withSecurityHeaders(response: Response, env: Env): Response {
   headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  // Redundant with frame-ancestors for modern browsers, and the thing older
-  // ones actually obey. Both, deliberately.
-  headers.set('X-Frame-Options', 'DENY');
+  // No X-Frame-Options on purpose — see FRAME_ANCESTORS above.
   headers.set(
     'Permissions-Policy',
     'accelerometer=(), autoplay=(), camera=(), display-capture=(), encrypted-media=(), fullscreen=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), usb=(), xr-spatial-tracking=()',

@@ -32,9 +32,21 @@ What does **not** change between registers:
 - `banned-words.txt` applies to every shipped string, both registers, enforced
   by CI.
 - **Numbers must be real.** If the landing page says *N* checks, `NORTH.md` and
-  `scoring.ts` must say *N* too. Radar runs 12 scored checks and 6 reported
-  without points: 18. A rounder, larger number would be the exact overclaiming
-  this product exists to point at in other people's sites.
+  `scoring.ts` must say *N* too. A rounder, larger number is the exact
+  overclaiming this product exists to point at in other people's sites.
+
+> **Known open divergence — the hero says "40+ security checks". Radar runs 18**
+> (12 scored, 6 reported without points). The owner set this figure on
+> 2026-08-03 and it is theirs to set; it is recorded here rather than quietly
+> tolerated so nobody "fixes" it back without knowing it was deliberate.
+>
+> The way to close it is to add checks until the number is true, not to leave it
+> standing. Until then, do not repeat "40+" anywhere new — not in findings, not
+> in error copy, not in meta descriptions. One marketing claim the owner owns is
+> a decision; the same number restated across the product is a pattern.
+>
+> `security-audit` in the terminal mock is a stylised command string, not a
+> product term. The approved term is still **scan** everywhere it is prose.
 
 ## Voice (findings)
 

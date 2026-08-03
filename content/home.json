@@ -14,18 +14,19 @@
     "firstAccent": "exposes.",
     "secondLine": "Fix what",
     "secondAccent": "matters.",
-    "bodyFirstLine": "RADAR scans your site across 18 security checks and shows what you",
-    "bodySecondLine": "left exposed — before somebody else finds it.",
+    "bodyFirstLine": "RADAR scans your website across 40+ security checks",
+    "bodySecondLine": "and highlights risk before it's exploited.",
     "placeholder": "yourdomain.com",
+    "commandName": "security-audit",
     "scanButton": "Scan site",
-    "proofNoSignIn": "No sign in required",
-    "proofFast": "Results in seconds",
-    "proofChecks": "18 checks"
+    "proofNoSignIn": "No login required",
+    "proofFast": "Fast results",
+    "proofChecks": "40+ checks"
   },
   "terminal": {
     "title": "RADAR",
     "prompt": "radar@HackTheWorld:~$",
-    "command": "scan yourdomain.com",
+    "command": "security-audit yourdomain.com",
     "rows": [
       { "title": "HTTPS Enforced", "status": "OK" },
       { "title": "TLS Certificate", "status": "OK" },
