@@ -25,10 +25,11 @@ reduced side-by-side image.
   differ slightly from the bitmap prototype. The layout and semantic silhouettes
   remain equivalent.
 
-The prototype's `40+`, `security-audit`, `login`, and exploitation claims were
-intentionally replaced with the repository-approved product terms and current
-12-check fact. This is a copy-contract constraint, not a visual mismatch; the
-original spacing and hierarchy remain intact.
+The prototype's overstated check count, `security-audit`, `login`, and
+exploitation claims were intentionally replaced with the repository-approved
+product terms and conservative `15+ checks` claim. This is a copy-contract
+constraint, not a visual mismatch; the original spacing and hierarchy remain
+intact.
 
 ## Comparison history
 
