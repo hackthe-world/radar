@@ -64,7 +64,7 @@ function readSessionToken(request: Request): string | null {
  * throws, because silently downgrading a paying user to guest limits would be
  * worse than a clear error.
  */
-export async function resolveActor(request: Request, env: Env, nowMs: number): Promise<Actor> {
+export async function resolveActor(request: Request, env: Env, now: Date): Promise<Actor> {
   const token = readSessionToken(request);
   if (token === null) return GUEST_ACTOR;
 
@@ -72,13 +72,13 @@ export async function resolveActor(request: Request, env: Env, nowMs: number): P
 
   let session;
   try {
-    session = await verifySessionToken(config, token, nowMs);
+    session = await verifySessionToken(config, token, now.getTime());
   } catch (thrown) {
     if (thrown instanceof ApiError && thrown.code === 'unauthorized') return GUEST_ACTOR;
     throw thrown;
   }
 
-  const { user, created } = await upsertUserFromClerk(env, session.userId, Math.floor(nowMs / 1000));
+  const { user, created } = await upsertUserFromClerk(env, session.userId, Math.floor(now.getTime() / 1000));
   return { user, plan: user.plan, clerkSessionId: session.sessionId, justCreated: created };
 }
 

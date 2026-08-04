@@ -89,8 +89,21 @@ function showToast(message) {
   showToast.timer = window.setTimeout(() => { toast.hidden = true; }, 4200);
 }
 
+export async function apiHeaders(initial, clerk = globalThis.window?.Clerk) {
+  const headers = new Headers(initial);
+  if (headers.has("Authorization") || !clerk?.session?.getToken) return headers;
+  try {
+    const token = await clerk.session.getToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+  } catch (error) {
+    console.warn("Radar could not read the current sign-in token.", error);
+  }
+  return headers;
+}
+
 async function api(path, options = {}) {
-  const response = await fetch(path, { credentials: "same-origin", ...options });
+  const headers = await apiHeaders(options.headers);
+  const response = await fetch(path, { credentials: "same-origin", ...options, headers });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(body.error?.message || "Radar could not complete that request.");
@@ -795,6 +808,7 @@ async function accountPage() {
   document.title = "Account — Radar";
   main.innerHTML = `<section class="page-shell"><div class="container"><div class="loading-panel"><strong>LOADING ACCOUNT</strong><p>Reading your plan, quota, and saved websites.</p><div class="progress-track" aria-hidden="true"><span></span></div></div></div></section>`;
   try {
+    await initClerk().catch((error) => console.warn("Radar sign-in is unavailable.", error));
     const account = await api("/api/me");
     if (!account.authenticated) {
       main.innerHTML = `<section class="page-shell"><div class="container"><div class="empty-panel"><p class="section-kicker">Radar account</p><h1>Keep your scans and save the sites you ship.</h1><p>Scanning works without an account. An account keeps the history, raises the daily limit to 10, and makes audit links last 48 hours.</p><div class="turnstile-slot turnstile-slot-visible" id="auth-turnstile"></div><button class="button" id="clerk-sign-in" type="button">Sign in or create an account</button><p class="form-message" id="auth-message" aria-live="polite"></p></div></div></section>`;
@@ -833,8 +847,7 @@ function renderAccount(account) {
 
 function bindClerkButton() {
   const signIn = document.querySelector("#clerk-sign-in");
-  let turnstile = null;
-  mountTurnstile(document.querySelector("#auth-turnstile"), "sign-in", () => {}, "always").then((handle) => { turnstile = handle; });
+  const turnstileReady = mountTurnstile(document.querySelector("#auth-turnstile"), "sign-in", () => {}, "always");
 
   signIn?.addEventListener("click", async () => {
     const message = document.querySelector("#auth-message");
@@ -846,18 +859,19 @@ function bindClerkButton() {
 
     signIn.disabled = true;
     track("signin_started", { from_surface: currentSurface() });
-    let turnstileToken = turnstileTokenFor(turnstile);
-    if (turnstileToken === false) {
-      setMessage("Checking your browser.", "success");
-      turnstileToken = await awaitTurnstileToken(turnstile);
-      if (turnstileToken === false) {
-        setMessage(TURNSTILE_TIMEOUT_MESSAGE);
-        signIn.disabled = false;
-        return;
-      }
-    }
-
+    let turnstile = null;
     try {
+      turnstile = await turnstileReady;
+      let turnstileToken = turnstileTokenFor(turnstile);
+      if (turnstileToken === false) {
+        setMessage("Checking your browser.", "success");
+        turnstileToken = await awaitTurnstileToken(turnstile);
+        if (turnstileToken === false) {
+          setMessage(TURNSTILE_TIMEOUT_MESSAGE);
+          return;
+        }
+      }
+
       // Verified server-side before Clerk's UI opens. This gates Radar's own
       // account-creation path; Clerk's hosted pages are covered by Clerk's
       // built-in bot protection, not by this. See backend/src/routes/challenge.ts.
@@ -866,6 +880,9 @@ function bindClerkButton() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(turnstileToken ? { turnstileToken } : {}),
       });
+      // Tokens are single-use. Reset after a successful gate too, so closing
+      // Clerk and trying again does not resend an already-consumed token.
+      turnstile?.reset();
       const clerk = await initClerk();
       if (clerk?.openSignIn) return clerk.openSignIn();
       setMessage("Sign-in is not configured in this environment yet.");
@@ -1161,7 +1178,12 @@ async function renderRoute() {
 function observeClerk(clerk) {
   if (clerkObserved || !clerk?.addListener) return;
   clerkObserved = true;
-  clerk.addListener(({ user }) => { if (user) claimGuestScans(); });
+  clerk.addListener(({ user }) => {
+    if (!user) return;
+    claimGuestScans().finally(() => {
+      if (routeFor(location.pathname).name === "account") accountPage();
+    });
+  });
 }
 
 if (typeof window !== "undefined") {
