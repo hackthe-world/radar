@@ -18,6 +18,7 @@
     "validate": "npm run typecheck && node scripts/check-contracts.mjs && node scripts/check-surfaces.mjs && node scripts/check-banned-words.mjs",
     "db:migrate": "wrangler d1 migrations apply radar-db --remote",
     "db:migrate:local": "wrangler d1 migrations apply radar-db --local",
+    "db:migrate:staging": "wrangler d1 migrations apply radar-db-staging --remote --env staging",
     "db:migrate:beta": "wrangler d1 migrations apply radar-db-beta --remote --env beta",
     "docs:routing": "node scripts/build-routing.mjs",
     "docs:staleness": "node scripts/docs-staleness.mjs",

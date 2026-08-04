@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-03
+updated: 2026-08-04
 owner: product
 ---
 
@@ -20,8 +20,16 @@ against the router by `scripts/check-surfaces.mjs`. This file covers the
 | `/scan/:id` | Deliver the report, then name the specific limit hit | Create a free account / Get remediation | to build |
 | `/account` | Show plan, scans left, recent scans, saved sites | Reserve Plus | to build |
 | `/plus` | Convert intent into a reservation | Reserve early access | to build |
+| `/stats` | Show how the web is actually scoring, so a stranger recognises their own site in it | Domain input → Scan | built |
 | `/about-the-scanner` | Answer "is this safe to run?" — the URL is in Radar's own User-Agent, so operators who see it in their logs land here | Scan | to build |
 | `/admin` | Answer one question for the operator: is this worth continuing? | Read the numbers, change the range | built |
+
+`/stats` is the opposite of `/admin`: public, indexed, in the sitemap and in the
+main nav. It publishes one thing — how many websites sit on each grade, counted
+once per website on its most recent scan — and **never names a website**, which
+is what makes publishing it safe at all. `GET /api/public/stats` enforces that,
+not the page. It is the strongest argument Radar has that does not require
+trusting Radar, because the reader reaches the conclusion themselves.
 
 `/admin` is not a product surface. It is `noindex`, disallowed in `robots.txt`,
 and its data endpoint answers `404` to anyone whose Clerk id is not in
@@ -81,11 +89,50 @@ Each of these is a real surface. Design them, do not let them default.
 scans, sends the link to whoever owns the site. Anyone with the link can read it;
 depth follows the *viewer's* plan.
 
-The report page carries a **Copy report link** button, which uses the Web Share
-sheet where one exists and the clipboard otherwise. It is there because the
-north star in `INTENT/METRICS.md` is "scans that produce a shared or saved
-report", and until it existed the link sat in the address bar with nothing
-observing it leave. A metric with no surface behind it stays at zero forever.
+Every report ends in a **Share result** block, which is the only surface behind
+the north star. Four actions, because they are four different intentions:
+
+| Action | What it does |
+|---|---|
+| **Download score card** | Saves the 1200×630 PNG described below. |
+| **Copy report link** | Web Share sheet where one exists, clipboard otherwise. Sends it to whoever owns the site. |
+| **Share on X** | `x.com/intent/post`, prefilled with the score line and the report link. |
+| **Share on Reddit** | `www.reddit.com/submit`, same text as the title. |
+
+All four record `report_shared` with a distinct `method` — see
+`INTENT/METRICS.md`. Plain links to each platform's compose endpoint: no SDK, no
+widget, no third-party script. A share button that loaded a tracker would be
+Radar shipping the exact thing its own scan penalises.
+
+**Score card** — built. A 1200×630 PNG drawn client-side on a canvas, previewed
+on the report page and downloaded from it. It reads:
+
+```
+example.com scored 45/105 on Radar         [ F ]
+Grade: F                                   [GRADE]
+7 passed · 9 warnings · 4 failed
+radar.hackthe.world     Scan your own site free
+```
+
+**The card names the website it scanned**, because an anonymous "my website
+scored 45/105" is a claim nobody can place — the host is what makes it a result.
+The host in the headline is the scanned site; the domain in the footer is
+Radar's own address, and the two are separate fields for that reason.
+
+**What the card must never carry is a finding, an evidence value, or anything
+describing *how* a site is weak.** It shows only what the report page already
+shows any visitor holding the link: a score, a grade and three counts. That is
+the line, and it has not moved — `/scan/:id` stays `noindex`, and `/stats`
+publishes counts without naming anyone.
+
+The denominator is the report's real `score.max` of 105, not a friendlier 100:
+the Permissions-Policy bonus sits outside the 100-point base budget, and a card
+that disagreed with the page it came from would be exactly the overclaiming
+`INTENT/COPY.md` bans.
+
+Drawn in the browser rather than served from an endpoint — no stored image, no
+second place a report can leak from, and what the preview shows is byte-for-byte
+the file that downloads.
 
 **OG preview** — built. `scripts/build-og-image.mjs` generates the 1200×630 card
 from `content/home.json`, so a report link pasted into Slack shows Radar's own
