@@ -24,6 +24,7 @@ const explicit = await apiHeaders({ Authorization: "Bearer explicit" }, {
   session: { getToken: async () => { throw new Error("must not be called"); } },
 });
 assert.equal(explicit.get("Authorization"), "Bearer explicit");
+assert.match(appSource, /async function adminPage\(\)[\s\S]*?await initClerk\(\)[\s\S]*?await api\(`\/api\/stats/);
 assert.match(builtHtml, /<link rel="canonical" href="https:\/\/radar\.hackthe\.world\/">/);
 assert.ok(builtHtml.lastIndexOf("<script") < builtHtml.indexOf("</body>"), "Scripts must stay inside the HTML body");
 
