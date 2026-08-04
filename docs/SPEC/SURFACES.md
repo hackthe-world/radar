@@ -108,16 +108,22 @@ Radar shipping the exact thing its own scan penalises.
 on the report page and downloaded from it. It reads:
 
 ```
-My website scored 45/105 on Radar          [ F ]
+example.com scored 45/105 on Radar         [ F ]
 Grade: F                                   [GRADE]
 7 passed · 9 warnings · 4 failed
 radar.hackthe.world     Scan your own site free
 ```
 
-**It never names the website.** Score, grade and tally, and nothing else — a
-card carrying the host would be a screenshot of somebody's weaknesses travelling
-without their link, which is the objection that makes `/scan/:id` `noindex`.
-"My website" is also the sentence the person posting it would have written.
+**The card names the website it scanned**, because an anonymous "my website
+scored 45/105" is a claim nobody can place — the host is what makes it a result.
+The host in the headline is the scanned site; the domain in the footer is
+Radar's own address, and the two are separate fields for that reason.
+
+**What the card must never carry is a finding, an evidence value, or anything
+describing *how* a site is weak.** It shows only what the report page already
+shows any visitor holding the link: a score, a grade and three counts. That is
+the line, and it has not moved — `/scan/:id` stays `noindex`, and `/stats`
+publishes counts without naming anyone.
 
 The denominator is the report's real `score.max` of 105, not a friendlier 100:
 the Permissions-Policy bonus sits outside the 100-point base budget, and a card

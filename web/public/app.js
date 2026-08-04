@@ -688,13 +688,13 @@ async function loadCatalogue() {
 // its own is a weak thing to share — it asks somebody to click before they know
 // whether it is interesting. An image says the interesting part up front.
 //
-// Two rules shaped the card.
-//
-// **It never names the website.** The score, the grade and the tally, and
-// nothing else. A card that carried the host would be a screenshot of somebody's
-// weaknesses travelling without their link — the same objection that makes
-// `/scan/:id` noindex. "My website" is also the sentence the person sharing it
-// would have written anyway.
+// **The card names the website it scanned.** An anonymous "my website scored
+// 45/105" is a claim nobody can place; the host is what makes it a result. The
+// card still carries only what the report page already shows any visitor with
+// the link — a score, a grade and three counts — and never a finding, an
+// evidence value or anything describing *how* a site is weak. That line is the
+// one that matters and it has not moved: `/scan/:id` stays noindex, and
+// `/stats` still publishes counts without naming anyone.
 //
 // **It is drawn here, not on the server.** No endpoint, no stored image, no
 // second place for a report to leak from. A canvas is ~90 lines and the browser
@@ -742,6 +742,35 @@ export function gradeColour(grade) {
   return CARD_DANGER;
 }
 
+/** Longest host the card headline will print before it starts to shrink badly. */
+const MAX_CARD_HOST = 34;
+
+/**
+ * The scanned host as it appears on the card.
+ *
+ * `www.` comes off because it is noise nobody says out loud, and an over-long
+ * host is truncated from the left — the registrable domain is the end of a
+ * hostname, so `…checkout.eu-west-1.example.com` keeps the part that identifies
+ * the site and drops the part that does not.
+ */
+export function displayHost(host) {
+  const clean = String(host ?? "").trim().replace(/^www\./i, "");
+  if (clean.length === 0) return "This website";
+  return clean.length <= MAX_CARD_HOST ? clean : `…${clean.slice(-(MAX_CARD_HOST - 1))}`;
+}
+
+/**
+ * A filename that says what it is once it is sitting in a downloads folder.
+ *
+ * Slugged from the raw host, not from `displayHost` — the latter substitutes a
+ * readable placeholder when there is no host, and "radar-this-website-score-
+ * card.png" is not a filename anybody wanted.
+ */
+export function scoreCardFileName(report) {
+  const slug = String(report.target?.host ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return slug.length === 0 ? "radar-score-card.png" : `radar-${slug}-score-card.png`;
+}
+
 /**
  * Everything the card and the share text say, derived once.
  *
@@ -753,10 +782,15 @@ export function gradeColour(grade) {
  * the report's own numbers rather than rounding to a friendlier denominator,
  * because a card that disagrees with the page it came from is a bug, and
  * `docs/INTENT/COPY.md` requires shipped numbers to be the real ones.
+ *
+ * `brandHost` is Radar's own address for the footer — the advertisement. It is
+ * a different thing from the scanned host in the headline, and conflating the
+ * two would print the wrong domain on every card.
  */
-export function scoreCardCopy(report, host = "radar.hackthe.world") {
+export function scoreCardCopy(report, brandHost = "radar.hackthe.world") {
   const score = `${report.score.total}/${report.score.max}`;
   const grade = report.score.grade;
+  const site = displayHost(report.target?.host);
   const { passed, warnings, failed } = report.summary;
 
   // A zero is grey, not coloured. "0 failed" in alarm red is the card arguing
@@ -775,17 +809,18 @@ export function scoreCardCopy(report, host = "radar.hackthe.world") {
     grade,
     tally,
     tallyText,
-    headline: `My website scored ${score} on Radar`,
+    site,
+    headline: `${site} scored ${score} on Radar`,
     gradeLine: `Grade: ${grade}`,
-    host,
+    brandHost,
     /** Read out in place of the canvas, which a screen reader cannot see into. */
-    alt: `My website scored ${score} on Radar. Grade: ${grade}. ${tallyText}.`,
+    alt: `${site} scored ${score} on Radar. Grade: ${grade}. ${tallyText}.`,
   };
 }
 
 /** The post text. One line, because a second one gets cut off on every platform. */
 export function shareMessage(copy) {
-  return `My website scored ${copy.score} on Radar. Grade: ${copy.grade} — ${copy.tallyText}.`;
+  return `${copy.site} scored ${copy.score} on Radar. Grade: ${copy.grade} — ${copy.tallyText}.`;
 }
 
 /**
@@ -907,12 +942,16 @@ function drawScoreCard(canvas, copy) {
 
   const column = badge.x - 72 - 56;
 
+  // The host is the subject of the sentence, so it gets the weight; the score
+  // is the only accent, because two coloured runs on one line read as a ransom
+  // note at thumbnail size.
   const headlineRuns = (size) => [
-    { text: "My website scored ", font: cardSans(size, 800), colour: CARD_TEXT },
+    { text: copy.site, font: cardSans(size, 800), colour: CARD_TEXT },
+    { text: " scored ", font: cardSans(size, 600), colour: CARD_MUTED },
     { text: copy.score, font: cardSans(size, 800), colour: accent },
-    { text: " on Radar", font: cardSans(size, 800), colour: CARD_TEXT },
+    { text: " on Radar", font: cardSans(size, 600), colour: CARD_MUTED },
   ];
-  const headlineSize = fitSize(ctx, headlineRuns, column, 52, 30);
+  const headlineSize = fitSize(ctx, headlineRuns, column, 50, 24);
   drawRuns(ctx, headlineRuns(headlineSize), 72, 268);
 
   ctx.fillStyle = CARD_ACID;
@@ -936,7 +975,7 @@ function drawScoreCard(canvas, copy) {
 
   ctx.font = cardMono(25, 700);
   ctx.fillStyle = CARD_ACID;
-  ctx.fillText(copy.host, 72, 566);
+  ctx.fillText(copy.brandHost, 72, 566);
 
   ctx.textAlign = "right";
   ctx.font = cardSans(21, 600);
@@ -1009,7 +1048,7 @@ function shareBlock() {
   return `<section class="share-block" id="share-result" aria-labelledby="share-result-title">
     <p class="section-kicker">Share result</p>
     <h2 id="share-result-title">Post the score card.</h2>
-    <p class="share-lead">A 1200&times;630 PNG, ready for any timeline. It carries the score, the grade and the tally — never the website's name.</p>
+    <p class="share-lead">A 1200&times;630 PNG, ready for any timeline. It carries the website, the score, the grade and the tally — never a finding or a piece of evidence.</p>
     <canvas class="share-card" id="score-card" role="img" aria-label=""></canvas>
     <div class="share-actions">
       <button class="button" type="button" id="download-score-card">Download score card</button>
@@ -1052,10 +1091,10 @@ function bindShareBlock(payload) {
   download?.addEventListener("click", async () => {
     download.disabled = true;
     try {
-      const saved = await downloadScoreCard(canvas, "radar-score-card.png");
+      const saved = await downloadScoreCard(canvas, scoreCardFileName(report));
       if (saved) {
         track("report_shared", { method: "download_card" });
-        if (note) note.textContent = "Saved as radar-score-card.png.";
+        if (note) note.textContent = `Saved as ${scoreCardFileName(report)}.`;
       } else {
         showToast("Radar could not save the score card. Right-click the image to save it instead.");
       }

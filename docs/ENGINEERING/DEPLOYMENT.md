@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-03
+updated: 2026-08-04
 owner: backend
 ---
 
@@ -47,12 +47,15 @@ deploy makes that false.
 
 ## The path a change takes
 
-**While Radar is in prototyping: work lands directly on `master`.** The owner
-decided this on 2026-08-01 — there is no production traffic to protect yet, and
-a review gate between an agent and a site with no users costs more than it
-saves. Agents commit to `master` and push.
+**The gate is on.** It was off during prototyping — the owner decided on
+2026-08-01 that a review gate between an agent and a site with no users cost
+more than it saved, and agents committed straight to `master`.
 
-The moment Radar has real users, restore the gate below.
+That ended on **2026-08-04**: Radar is live, serving real scans for real people,
+and the prototyping exception expired with the condition that created it. Agents
+now work on `claude/<task>`, open PRs into `beta` or `staging`, and **never push
+to `master`**. Only the owner merges to `master`, because that merge is the
+production release.
 
 ```
 claude/<task>  →  PR into beta  →  reviewer agent  →  merge to beta
@@ -65,6 +68,70 @@ claude/<task>  →  PR into beta  →  reviewer agent  →  merge to beta
                                                           │
                                           master deploys production
 ```
+
+## Staging — `staging.radar.hackthe.world`
+
+A production rehearsal on a real hostname, behind Cloudflare Access. Beta is a
+`workers.dev` scratch deploy; staging is different on purpose, because the
+things that only break on a real custom domain break here first:
+
+- Clerk's `azp` check, which compares the token's origin to `PUBLIC_BASE_URL`
+- Turnstile's hostname allowlist, which is bound to the widget's site key
+- The self-scan through the `SELF` binding, which only makes sense on a hostname the zone serves
+- Cookie scope and `Cross-Origin-Opener-Policy` behaviour during Clerk's OAuth popup
+
+Config lives in `[env.staging]` in `wrangler.toml`. **Access does not** — it is
+an account-level Cloudflare policy and wrangler has no say in it. Until that
+policy exists the hostname is public, so create it *before* the first deploy.
+
+### Set it up, in this order
+
+```bash
+# 1. Its own database. Never point staging at production data.
+npx wrangler d1 create radar-db-staging
+#    → paste the id into [[env.staging.d1_databases]] database_id
+
+# 2. Schema. Migrations are not part of a deploy — see below.
+npx wrangler d1 migrations apply radar-db-staging --remote --env staging
+
+# 3. Secrets. Staging gets its own, not production's.
+npx wrangler secret put CLERK_SECRET_KEY     --env staging
+npx wrangler secret put CLERK_JWT_KEY        --env staging
+npx wrangler secret put QUOTA_BYPASS_TOKEN   --env staging
+#    TURNSTILE_SECRET_KEY only once a staging widget exists — REQUIRE_TURNSTILE
+#    is "false" until then, deliberately. See docs/DECISIONS/0008.
+
+# 4. Access policy, BEFORE the first deploy. Zero Trust → Access → Applications
+#    → Add a self-hosted application:
+#      Domain      staging.radar.hackthe.world
+#      Policy      Allow · Emails · <the operator addresses>
+#      Session     24h
+#    Then confirm an unauthenticated request is intercepted:
+#      curl -sI https://staging.radar.hackthe.world/ | head -1   # expect a redirect to the Access login
+
+# 5. Deploy.
+npx wrangler deploy --env staging
+```
+
+`wrangler deploy --env staging` is safe in a way that a bare `wrangler deploy`
+is not: the `--env` flag targets the `hacktheworld-radar-staging` Worker, which
+serves no production traffic. **A bare `npx wrangler deploy` targets
+production** — do not run it. Production deploys come from pushing `master`, and
+nothing else.
+
+### Two things Access changes
+
+**Access sets its own CSP on its login page.** A header probe from outside a
+signed-in session reports a `Content-Security-Policy` that is Access's, not
+Radar's, and it looks like a pass. Verify headers from a session that actually
+reaches the app, and assert on a value only Radar sends —
+`upgrade-insecure-requests`, or the Clerk origin in `script-src`. See
+`GOTCHAS.md`.
+
+**Radar cannot scan staging from the outside.** An external scan of
+`staging.radar.hackthe.world` grades Access's login page, not Radar. The
+`SELF` binding bypasses Access because it never leaves the Worker runtime, so a
+self-scan run *from* staging is the one that reports the truth.
 
 ## The deploy gate
 
@@ -115,6 +182,7 @@ D1, so a schema change is a deliberate, separate step:
 
 ```bash
 npm run db:migrate          # production
+npm run db:migrate:staging  # staging
 npm run db:migrate:beta     # beta
 npm run db:migrate:local    # local
 ```
