@@ -95,7 +95,7 @@ export function isKnownEvent(name: unknown): name is EventName {
 export type PropertyValue = string | number | boolean;
 
 /** Route names the frontend may report as a surface. Closed, like event names. */
-export const SURFACES = ['home', 'scan', 'account', 'plus', 'admin', 'not-found'] as const;
+export const SURFACES = ['home', 'scan', 'account', 'plus', 'stats', 'admin', 'not-found'] as const;
 const SURFACE_SET: ReadonlySet<string> = new Set(SURFACES);
 
 export function isSurface(value: unknown): value is (typeof SURFACES)[number] {

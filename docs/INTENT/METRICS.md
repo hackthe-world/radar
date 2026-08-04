@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-03
+updated: 2026-08-04
 owner: product
 ---
 
@@ -62,7 +62,7 @@ handler that performed it — `POST /api/events` refuses them.
 | `scan_completed` | Worker | `grade`, `score`, `duration_ms`, `plan`, `reachable` |
 | `scan_blocked` | Worker | `reason` (the API error code — `quota_exceeded`, `invalid_target`, `turnstile_failed`, `scan_failed`), `plan` |
 | `report_viewed` | Worker | `is_owner`, `plan`, `age_hours` |
-| `report_shared` | browser | `method` (`copy_link` / `native_share`) |
+| `report_shared` | browser | `method` (`copy_link` / `native_share` / `download_card` / `x` / `reddit`) |
 | `report_expired_hit` | Worker | `plan` |
 | `upgrade_prompt_shown` | browser | `surface`, `reason` |
 | `upgrade_prompt_clicked` | browser | `surface`, `reason` |
@@ -89,7 +89,25 @@ into a metric that is quietly half its real size.
 - **Findings or evidence.** The report contains a live list of a site's weaknesses. It does not leave Radar.
 - **Session tokens or Clerk ids.**
 - **IP addresses.** Used to derive the daily visitor hash and then discarded. Never stored.
-- **Page paths.** `page_view` carries a route name (`home`, `scan`, `plus`), never a URL — `/scan/<id>` resolves to a scanned domain, and storing the path would smuggle one in.
+- **Page paths.** `page_view` carries a route name (`home`, `scan`, `plus`, `stats`), never a URL — `/scan/<id>` resolves to a scanned domain, and storing the path would smuggle one in.
+
+## Reading `report_shared`
+
+The north star counts *shared or saved*, and the five `method` values are five
+different intentions. Read them apart, not as one total:
+
+| `method` | The intention behind it |
+|---|---|
+| `copy_link` | Send it to whoever owns the site. The original loop. |
+| `native_share` | The same thing, from a phone, into a messaging app. |
+| `download_card` | Keep the image. Often the precursor to a post Radar never sees. |
+| `x` | Tell a timeline. |
+| `reddit` | Tell a forum. |
+
+`x` and `reddit` are the only two that reliably bring a stranger back, so they
+are the ones worth watching against `report_viewed` where `is_owner` is false.
+`download_card` will always undercount its own effect — an image posted from
+someone's camera roll carries no referrer.
 
 ## Instrumentation status
 
