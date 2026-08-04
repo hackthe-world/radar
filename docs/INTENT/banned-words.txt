@@ -1,0 +1,70 @@
+# Banned copy. One term per line, matched case-insensitively on word boundaries.
+# Enforced by scripts/check-banned-words.mjs, which runs in `npm run validate`
+# and therefore gates every deploy.
+#
+# Two rules produced this list:
+#   1. Radar explains security findings to people who are not security people.
+#      Filler and hype make a report harder to act on, not easier to sell.
+#   2. A scanner must never overstate what it proved. Words that imply
+#      certification, guarantees or completeness are banned outright — they are
+#      a legal problem, not just a style one.
+#
+# If a term here is genuinely the right word, change this file in the same PR
+# and say why. Do not work around the check.
+
+# --- Hype and filler -------------------------------------------------------
+leverage
+seamless
+seamlessly
+cutting-edge
+state-of-the-art
+best-in-class
+world-class
+game-changing
+revolutionary
+supercharge
+turbocharge
+unlock the power
+harness the power
+take it to the next level
+robust solution
+holistic
+synergy
+synergies
+paradigm shift
+delve
+tapestry
+testament to
+navigate the complexities
+in today's fast-paced
+ever-evolving
+elevate your
+embark on
+
+# --- Empty intensifiers ----------------------------------------------------
+blazingly fast
+lightning fast
+effortlessly
+simply put
+needless to say
+it goes without saying
+
+# --- Overclaiming. These are the dangerous ones. ---------------------------
+# Radar reports publicly visible configuration. It does not certify anything,
+# guarantee anything, or prove a site is safe.
+hacker-proof
+unhackable
+bulletproof
+100% secure
+fully secure
+completely secure
+guaranteed secure
+military-grade
+bank-grade
+certified secure
+security certified
+compliance guaranteed
+fully compliant
+penetration tested
+pentested
+vulnerability-free
