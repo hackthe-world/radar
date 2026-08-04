@@ -167,7 +167,7 @@ ADMIN_CLERK_USER_IDS = "user_3HQ63ghjmAWa30EYuWCQyrWgilg"
 [[env.staging.d1_databases]]
 binding = "DB"
 database_name = "radar-db-staging"
-database_id = "PLACEHOLDER_CREATE_STAGING_D1_BEFORE_DEPLOYING_STAGING"
+database_id = "8abd7ad2-8e38-43f5-9191-80d0ae360e69"
 migrations_dir = "backend/migrations"
 
 # Staging scans itself through this, exactly as production does. Points at the
@@ -175,3 +175,13 @@ migrations_dir = "backend/migrations"
 [[env.staging.services]]
 binding = "SELF"
 service = "hacktheworld-radar-staging"
+
+# Bindings do not inherit into environments, so this has to be repeated or the
+# Plus reservation route 500s on a missing EMAIL binding — on the environment
+# whose whole job is to catch that before production does.
+#
+# The recipient is hardcoded in the route, so staging mail lands in the same
+# operator inbox as production mail. Delete this block if you would rather
+# staging not send at all; the route will fail loudly instead of silently.
+[[env.staging.send_email]]
+name = "EMAIL"
