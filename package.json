@@ -1,0 +1,34 @@
+{
+  "name": "hacktheworld-radar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Radar — website security scanner. Backend Worker + static frontend, one Cloudflare deploy.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "dev:frontend": "astro dev",
+    "build": "astro build",
+    "test:frontend": "node web/app.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "validate": "npm run typecheck && node scripts/check-contracts.mjs && node scripts/check-surfaces.mjs && node scripts/check-banned-words.mjs",
+    "db:migrate": "wrangler d1 migrations apply radar-db --remote",
+    "db:migrate:local": "wrangler d1 migrations apply radar-db --local",
+    "db:migrate:beta": "wrangler d1 migrations apply radar-db-beta --remote --env beta",
+    "docs:routing": "node scripts/build-routing.mjs",
+    "docs:staleness": "node scripts/docs-staleness.mjs",
+    "cf-typegen": "wrangler types backend/src/worker-configuration.d.ts",
+    "build:og": "node scripts/build-og-image.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260730.1",
+    "astro": "^7.1.6",
+    "typescript": "^5.7.3",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.118.0"
+  }
+}

@@ -1,0 +1,114 @@
+#:schema node_modules/wrangler/config-schema.json
+#
+# THE ONE AND ONLY wrangler config for Radar.
+# One Worker, one deploy: `backend/` is the Worker, `frontend/` is the ASSETS binding.
+# There is no Cloudflare Pages project. If you think there is, your context is stale.
+
+name = "hacktheworld-radar"
+main = "backend/src/index.ts"
+compatibility_date = "2026-07-31"
+compatibility_flags = ["nodejs_compat"]
+keep_vars = true
+
+# Static frontend. The frontend agent builds into ./frontend.
+#
+# `run_worker_first = true`, not `["/api/*"]`.
+#
+# With a path list, ONLY those paths invoke the Worker — every other request is
+# answered by the asset layer and `backend/src/index.ts` never runs. That is
+# fine until the Worker is the thing adding security headers, at which point the
+# headers exist in code, pass their tests, deploy successfully, and are absent
+# from every HTML response. Radar kept scoring 40/F on itself with the fix
+# already shipped. See docs/ENGINEERING/GOTCHAS.md.
+[assets]
+directory = "./frontend"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
+
+[observability]
+enabled = true
+
+[placement]
+mode = "smart"
+
+# Public product domain. The zone already has a proxied `*.hackthe.world` record,
+# so this route attaches without creating DNS. Rollback = delete this block.
+[[routes]]
+pattern = "radar.hackthe.world"
+zone_name = "hackthe.world"
+custom_domain = true
+
+[vars]
+ENVIRONMENT = "production"
+PUBLIC_BASE_URL = "https://radar.hackthe.world"
+# Turnstile widget key. Public by design — the browser needs it. Served to the
+# frontend by GET /api/catalogue so there is only ever one copy.
+TURNSTILE_SITE_KEY = "0x4AAAAAAED-VXu3Sdy9n9xu"
+# Enforcement. Must not be "true" unless TURNSTILE_SITE_KEY above is set and the
+# widget is confirmed rendering — otherwise every guest scan is refused for a
+# missing token with nothing on screen to solve. See docs/DECISIONS/0008.
+# Site key set and widget verified invisible in production 2026-08-03.
+REQUIRE_TURNSTILE = "true"
+# Comma-separated Clerk user ids that may read GET /api/stats and open /admin.
+#
+# EMPTY MEANS NOBODY. That is deliberate — the endpoint reads every metric and
+# every Plus reservation answer, so a deploy that loses this var must hide the
+# dashboard rather than publish it.
+#
+# First operator verified through the production Clerk sign-in flow on
+# 2026-08-03. See docs/ENGINEERING/ENV.md.
+ADMIN_CLERK_USER_IDS = "user_3HQ63ghjmAWa30EYuWCQyrWgilg"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "radar-db"
+database_id = "cfebb7c8-e210-4f1b-95f5-941ef00a0271"
+migrations_dir = "backend/migrations"
+
+# Native Cloudflare Email Sending binding. The route hardcodes the operator
+# recipient; no request field can control the destination address.
+[[send_email]]
+name = "EMAIL"
+
+# Service binding pointing back at this same Worker.
+#
+# A Worker cannot fetch its own hostname: the subrequest skips the Worker and
+# goes to the origin, which for a Workers-only domain does not exist, so it
+# returns 522. Scanning radar.hackthe.world graded that error page until this
+# binding existed. Same-host scan requests go through it instead.
+[[services]]
+binding = "SELF"
+service = "hacktheworld-radar"
+
+# ---------------------------------------------------------------------------
+# Beta / staging environment. Separate resources. Never points at prod.
+# Create the beta D1 database before first beta deploy:
+#   npx wrangler d1 create radar-db-beta   → paste the id below
+# ---------------------------------------------------------------------------
+[env.beta]
+name = "hacktheworld-radar-beta"
+
+[env.beta.assets]
+directory = "./frontend"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
+
+[env.beta.observability]
+enabled = true
+
+[env.beta.vars]
+ENVIRONMENT = "beta"
+PUBLIC_BASE_URL = "https://hacktheworld-radar-beta.inds-space.workers.dev"
+REQUIRE_TURNSTILE = "false"
+
+[[env.beta.d1_databases]]
+binding = "DB"
+database_name = "radar-db-beta"
+database_id = "PLACEHOLDER_CREATE_BETA_D1_BEFORE_DEPLOYING_BETA"
+migrations_dir = "backend/migrations"
+
+[[env.beta.services]]
+binding = "SELF"
+service = "hacktheworld-radar-beta"

@@ -1,0 +1,18 @@
+> Radar reports the absence of this file on other people's websites.
+> Not having one would be indefensible. See docs/SPEC/QUALITY.md rule 10.
+
+Contact: mailto:security@radar.hackthe.world
+Expires: 2027-08-03T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://radar.hackthe.world/.well-known/security.txt
+
+# What is in scope
+#   radar.hackthe.world — the web application and its API.
+#
+# What Radar itself does, so you can tell our traffic from an attack:
+#   Radar sends GET and HEAD only. It never submits forms, never tests
+#   authentication, and never brute-forces paths. If you see something else
+#   claiming to be Radar, it is not us and we would like to know.
+#
+# Please do not run automated scanners against the API. Reports of findings you
+# reached by hand are far more useful, and far less likely to be lost in noise.

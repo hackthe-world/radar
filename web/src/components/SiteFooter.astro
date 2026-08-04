@@ -1,0 +1,19 @@
+---
+import homeContent from "../../../content/home.json";
+---
+
+<footer class="site-footer">
+  <a class="brand brand-small" href="/" data-link>RADAR<span aria-hidden="true">°</span></a>
+  <p data-cms="home.json#footer.tagline">{homeContent.footer.tagline}</p>
+  <nav aria-label="Footer navigation">
+    <a href="/plus" data-link data-cms="home.json#footer.plus">{homeContent.footer.plus}</a>
+    <a href="/account" data-link data-cms="home.json#footer.account">{homeContent.footer.account}</a>
+    <!--
+      The label, not the address. A mailto still hands the address to anyone who
+      wants it, but printing it as text puts it in front of every scraper that
+      reads the page — and "Contact" is what a person is looking for anyway.
+      The address itself stays in content/home.json as the single copy.
+    -->
+    <a href={`mailto:${homeContent.footer.contactEmail}`} data-cms="home.json#footer.contactLabel">{homeContent.footer.contactLabel}</a>
+  </nav>
+</footer>

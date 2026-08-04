@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+
+# Report pages contain a live list of a real website's weaknesses. Indexing them
+# would publish a searchable vulnerability database of other people's
+# infrastructure. This is the most important line in this file.
+Disallow: /scan/
+
+# Nothing here is useful to a crawler and it is all behind a session anyway.
+Disallow: /account
+
+# The operator dashboard. GET /api/stats answers 404 to anyone not listed in
+# ADMIN_CLERK_USER_IDS, so this line changes nothing about who can read it — it
+# keeps the path out of search results, where it would be an invitation.
+Disallow: /admin
+
+Sitemap: https://radar.hackthe.world/sitemap.xml
