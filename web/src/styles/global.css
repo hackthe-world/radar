@@ -410,6 +410,56 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .evidence-row span:first-child { color: var(--muted); }
 .locked { padding: 15px; border: 1px dashed #4c554c; border-radius: 8px; color: var(--muted); }
 
+/*
+ * The share block that closes every audit.
+ *
+ * The preview is the canvas itself, not a CSS re-creation of it: one drawing,
+ * so what somebody sees is byte-for-byte the PNG they download. That is also
+ * why it carries a fixed 1200/630 aspect — the element is the artefact.
+ */
+.share-block { margin-top: 48px; padding: 34px; border: 1px solid #546e0b; border-radius: var(--radius); background: var(--panel); }
+.share-block h2 { margin: 0; font-size: clamp(1.6rem, 3.4vw, 2.4rem); letter-spacing: -.03em; }
+.share-lead { max-width: 620px; margin: 12px 0 0; color: var(--muted); line-height: 1.7; }
+.share-card { display: block; width: 100%; max-width: 760px; height: auto; aspect-ratio: 1200 / 630; margin: 26px 0 0; border-radius: 12px; background: var(--ink); }
+.share-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.share-actions .button { min-width: 0; }
+.share-glyph { font-style: normal; font-weight: 700; }
+.share-x:hover { border-color: var(--text); color: var(--text); }
+.share-reddit:hover { border-color: #ff5700; color: #ff8b4d; }
+.share-note { min-height: 1.2em; margin: 14px 0 0; color: var(--muted); font: .85rem/1.4 var(--mono); }
+
+/*
+ * Public grade distribution (/stats).
+ *
+ * The bars are scaled against the largest band so the small ones stay visible;
+ * the percentage beside each one carries the true share, so the drawing never
+ * has to be the claim.
+ */
+.stats-total { padding: 20px 26px; border: 1px solid #536c14; border-radius: 12px; background: var(--panel); text-align: right; }
+.stats-total strong { display: block; color: var(--acid); font: 850 3rem/1 var(--mono); }
+.stats-total span { display: block; margin-top: 8px; color: var(--muted); }
+.grade-ladder { display: grid; gap: 10px; }
+.grade-band { display: grid; grid-template-columns: 76px 1fr 110px; align-items: center; gap: 18px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.grade-band-letter { font: 900 1.9rem/1 var(--mono); text-align: center; }
+.grade-band-bar { height: 22px; border-radius: 4px; background: #10150f; }
+.grade-band-bar i { display: block; height: 100%; min-width: 3px; border-radius: 4px; }
+.grade-band-count { text-align: right; }
+.grade-band-count strong { display: block; font: 800 1.5rem/1 var(--mono); }
+.grade-band-count small { display: block; margin-top: 5px; color: var(--muted); font-family: var(--mono); }
+.grade-band[data-tone="pass"] .grade-band-letter, .grade-band[data-tone="pass"] .grade-band-count strong { color: var(--acid); }
+.grade-band[data-tone="pass"] .grade-band-bar i { background: var(--acid); }
+.grade-band[data-tone="warn"] .grade-band-letter, .grade-band[data-tone="warn"] .grade-band-count strong { color: var(--warn); }
+.grade-band[data-tone="warn"] .grade-band-bar i { background: var(--warn); }
+.grade-band[data-tone="fail"] .grade-band-letter, .grade-band[data-tone="fail"] .grade-band-count strong { color: var(--danger); }
+.grade-band[data-tone="fail"] .grade-band-bar i { background: var(--danger); }
+.stats-legend { display: flex; flex-wrap: wrap; gap: 10px 26px; margin: 22px 0 18px; color: var(--muted); font-size: .9rem; }
+.stats-legend span { display: inline-flex; align-items: center; gap: 9px; }
+.stats-legend .key { width: 13px; height: 13px; border-radius: 3px; }
+.key-pass { background: var(--acid); }
+.key-warn { background: var(--warn); }
+.key-fail { background: var(--danger); }
+.page-shell .closing { padding-top: 56px; }
+
 .account-grid { display: grid; grid-template-columns: .72fr 1.28fr; gap: 16px; }
 .metric-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 .metric { padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
@@ -453,8 +503,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
  * third-party script on a site whose argument is that those deserve suspicion,
  * and it would have to be named in Radar's own CSP.
  */
-.report-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
-
 .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
 .stat-tile { padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .stat-tile strong { display: block; color: var(--acid); font: 800 1.9rem/1 var(--mono); }
@@ -536,6 +584,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .terminal-score { align-items: flex-start; flex-direction: column; }
   .card-grid, .benefit-grid, .steps, .plans { grid-template-columns: 1fr; }
   .score-card { min-height: 350px; }
+  .share-block { padding: 24px 20px; }
+  .share-actions .button { width: 100%; }
+  .stats-total { text-align: left; }
+  .grade-band { grid-template-columns: 54px 1fr auto; gap: 12px; padding: 12px 14px; }
+  .grade-band-letter { font-size: 1.5rem; }
   .page-header, .report-hero { display: grid; grid-template-columns: 1fr; align-items: start; }
   .report-grade { min-width: 0; border-left: 0; border-top: 1px solid var(--line); }
   .report-summary { grid-template-columns: repeat(2, 1fr); }

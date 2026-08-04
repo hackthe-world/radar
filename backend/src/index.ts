@@ -22,7 +22,7 @@ import { getCatalogue, getHealth } from './routes/meta.js';
 import { plusStatus, reservePlus } from './routes/reservations.js';
 import { claimScans, getScan, postScan } from './routes/scan.js';
 import { createSite, deleteSite, listSites } from './routes/sites.js';
-import { getStats } from './routes/stats.js';
+import { getPublicStats, getStats } from './routes/stats.js';
 
 export const router = new Router()
   .get('/api/health', getHealth)
@@ -33,6 +33,7 @@ export const router = new Router()
   .post('/api/auth/challenge', postAuthChallenge)
   .post('/api/events', postEvents)
   .get('/api/stats', getStats)
+  .get('/api/public/stats', getPublicStats)
   .get('/api/me', getMe)
   .get('/api/sites', listSites)
   .post('/api/sites', createSite)
@@ -46,8 +47,11 @@ export const router = new Router()
  * `/api/auth/challenge` runs *before* sign-in by definition, so resolving an
  * actor for it would be pointless — and would make a Clerk outage break the
  * bot gate as well as sign-in.
+ *
+ * `/api/public/stats` returns the same aggregate to everyone, so resolving who
+ * is asking would buy a Clerk round trip and change nothing in the response.
  */
-const PUBLIC_ROUTES = new Set(['/api/health', '/api/catalogue', '/api/auth/challenge']);
+const PUBLIC_ROUTES = new Set(['/api/health', '/api/catalogue', '/api/auth/challenge', '/api/public/stats']);
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {

@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-03
+updated: 2026-08-04
 owner: backend
 ---
 
@@ -13,40 +13,54 @@ is all.
 
 ## Bindings
 
-| Binding | Type | Production | Beta |
-|---|---|---|---|
-| `DB` | D1 | `radar-db` (`cfebb7c8-e210-4f1b-95f5-941ef00a0271`) | `radar-db-beta` — **not created yet** |
-| `ASSETS` | Static assets | `./frontend` | `./frontend` |
-| `SELF` | Service binding → this same Worker | `hacktheworld-radar` | `hacktheworld-radar-beta` |
-| `EMAIL` | Cloudflare Email Sending | recipient hardcoded to `team@radar.hackthe.world` | not configured |
+| Binding | Type | Production | Staging | Beta |
+|---|---|---|---|---|
+| `DB` | D1 | `radar-db` (`cfebb7c8-e210-4f1b-95f5-941ef00a0271`) | `radar-db-staging` — **not created yet** | `radar-db-beta` — **not created yet** |
+| `ASSETS` | Static assets | `./frontend` | `./frontend` | `./frontend` |
+| `SELF` | Service binding → this same Worker | `hacktheworld-radar` | `hacktheworld-radar-staging` | `hacktheworld-radar-beta` |
+| `EMAIL` | Cloudflare Email Sending | recipient hardcoded to `team@radar.hackthe.world` | not configured — staging must not send mail to a real inbox | not configured |
 
 `SELF` exists for one reason: a Worker cannot fetch its own hostname. The
 subrequest bypasses the Worker and goes to the origin, which on a Workers-only
 domain does not exist, so it returns 522 — and Radar graded that error page.
 Same-host scan requests go through the binding instead.
 
-Beta cannot deploy until `radar-db-beta` exists and its id replaces the
-placeholder in `wrangler.toml`:
+Neither staging nor beta can deploy until its database exists and its id
+replaces the placeholder in `wrangler.toml`:
 
 ```bash
+npx wrangler d1 create radar-db-staging
+# paste the id into [[env.staging.d1_databases]] → database_id
+npm run db:migrate:staging
+
 npx wrangler d1 create radar-db-beta
 # paste the id into [[env.beta.d1_databases]] → database_id
 npm run db:migrate:beta
 ```
+
+**Never point a non-production environment at `radar-db`.** Staging exists to be
+broken; production data is not test data, and a migration rehearsed against the
+real database is not a rehearsal.
 
 Binding names are identical across environments on purpose. Renaming one without
 updating this file and `DEPLOYMENT.md` is how a deploy fails at 2am.
 
 ## Vars — not secret
 
-| Var | Purpose | Production | Beta |
-|---|---|---|---|
-| `ENVIRONMENT` | Tags logs | `production` | `beta` |
-| `PUBLIC_BASE_URL` | Report links, Clerk's `azp` check, and the host `SELF` routing matches on | `https://radar.hackthe.world` | the beta workers.dev URL |
-| `REQUIRE_TURNSTILE` | `"true"` enforces Turnstile on guest scans, Plus reservations, and the sign-in gate | `"true"` | `"false"` |
-| `CLERK_PUBLISHABLE_KEY` | Clerk key the frontend ships (`pk_…`). Not secret. | Cloudflare dashboard | same |
-| `TURNSTILE_SITE_KEY` | Turnstile widget key (`0x…`). Public — the browser needs it. Served by `GET /api/catalogue`. | `wrangler.toml` | same widget or its own |
-| `ADMIN_CLERK_USER_IDS` | Comma-separated Clerk user ids that may read `GET /api/stats` and open `/admin`. | `wrangler.toml` — one verified operator | empty |
+| Var | Purpose | Production | Staging | Beta |
+|---|---|---|---|---|
+| `ENVIRONMENT` | Tags logs; anything other than `development` forces the HTTP→HTTPS redirect | `production` | `staging` | `beta` |
+| `PUBLIC_BASE_URL` | Report links, Clerk's `azp` check, and the host `SELF` routing matches on | `https://radar.hackthe.world` | `https://staging.radar.hackthe.world` | the beta workers.dev URL |
+| `REQUIRE_TURNSTILE` | `"true"` enforces Turnstile on guest scans, Plus reservations, and the sign-in gate | `"true"` | `"false"` until a staging widget exists | `"false"` |
+| `CLERK_PUBLISHABLE_KEY` | Clerk key the frontend ships (`pk_…`). Not secret. | Cloudflare dashboard | same, per environment | same |
+| `TURNSTILE_SITE_KEY` | Turnstile widget key (`0x…`). Public — the browser needs it. Served by `GET /api/catalogue`. | `wrangler.toml` | unset until a widget lists `staging.radar.hackthe.world` | same widget or its own |
+| `ADMIN_CLERK_USER_IDS` | Comma-separated Clerk user ids that may read `GET /api/stats` and open `/admin`. | `wrangler.toml` — one verified operator | same operator | empty |
+
+A Turnstile site key is bound to the hostnames listed on its widget. Reusing
+production's key on staging fails every challenge, which is why staging ships
+with `REQUIRE_TURNSTILE = "false"` rather than a borrowed key — enforcement
+without a working widget refuses every guest scan with nothing on screen to
+solve. See `docs/DECISIONS/0008-turnstile-on-every-unauthenticated-surface.md`.
 
 **`ADMIN_CLERK_USER_IDS` empty means nobody.** That endpoint returns every
 product metric plus every Plus reservation answer, so a deploy that loses the
@@ -87,9 +101,15 @@ npx wrangler secret put CLERK_JWT_KEY          # paste the whole PEM, BEGIN/END 
 npx wrangler secret put QUOTA_BYPASS_TOKEN
 npx wrangler secret put TURNSTILE_SECRET_KEY   # only if enforcing
 
-# beta uses its own values
+# staging and beta each use their own values
+npx wrangler secret put CLERK_SECRET_KEY --env staging
 npx wrangler secret put CLERK_SECRET_KEY --env beta
 ```
+
+Staging is additionally protected by a **Cloudflare Access** policy, which is an
+account-level setting and therefore lives in neither this file nor
+`wrangler.toml`. `DEPLOYMENT.md` has the steps, including the two things Access
+changes about verifying a deploy.
 
 There is **no** `SESSION_SECRET` any more. Radar signs no cookie and stores no
 session — Clerk owns both. See `docs/DECISIONS/0006-clerk-owns-the-session.md`.

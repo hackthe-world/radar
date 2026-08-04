@@ -25,7 +25,7 @@ export interface Env {
   SELF?: Fetcher;
 
   // --- Vars (wrangler.toml, non-secret) -----------------------------------
-  /** "production" | "beta" | "development" */
+  /** "production" | "staging" | "beta" | "development" */
   ENVIRONMENT: string;
   /** Absolute origin this deploy is reachable at. Used for report links and Clerk's azp check. */
   PUBLIC_BASE_URL: string;
@@ -68,10 +68,20 @@ export interface Env {
   QUOTA_BYPASS_TOKEN?: string;
 }
 
-export type Environment = 'production' | 'beta' | 'development';
+export type Environment = 'production' | 'staging' | 'beta' | 'development';
 
+/**
+ * Which deploy this is.
+ *
+ * Unrecognised values fall through to 'development', which is the only safe
+ * default: `backend/src/index.ts` skips its HTTP-to-HTTPS redirect for
+ * 'development', and a typo in this var must not leave a real deploy silently
+ * serving plain HTTP. Anything reachable on a real hostname — production,
+ * staging, beta — must therefore be spelled exactly as it is here.
+ */
 export function environmentOf(env: Env): Environment {
   if (env.ENVIRONMENT === 'production') return 'production';
+  if (env.ENVIRONMENT === 'staging') return 'staging';
   if (env.ENVIRONMENT === 'beta') return 'beta';
   return 'development';
 }
