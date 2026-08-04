@@ -27,6 +27,10 @@ assert.equal(explicit.get("Authorization"), "Bearer explicit");
 assert.match(appSource, /async function adminPage\(\)[\s\S]*?await initClerk\(\)[\s\S]*?await api\(`\/api\/stats/);
 assert.match(builtHtml, /<link rel="canonical" href="https:\/\/radar\.hackthe\.world\/">/);
 assert.ok(builtHtml.lastIndexOf("<script") < builtHtml.indexOf("</body>"), "Scripts must stay inside the HTML body");
+assert.match(homeContent.hero.bodyFirstLine, /15\+ security checks/);
+assert.equal(homeContent.hero.proofChecks, "15+ checks");
+assert.doesNotMatch(JSON.stringify(homeContent), /40\+/);
+assert.doesNotMatch(builtHtml, /40\+/);
 
 for (const [, path] of appSource.matchAll(/homeContent\.([A-Za-z0-9_.]+)/g)) {
   const value = path.split(".").reduce((current, key) => current?.[key], homeContent);
