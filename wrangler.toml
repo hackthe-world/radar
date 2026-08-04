@@ -112,3 +112,66 @@ migrations_dir = "backend/migrations"
 [[env.beta.services]]
 binding = "SELF"
 service = "hacktheworld-radar-beta"
+
+# ---------------------------------------------------------------------------
+# Staging. A production rehearsal on a real hostname, behind Cloudflare Access.
+#
+# Beta above is a workers.dev scratch deploy. This is different on purpose: it
+# runs on the same zone as production, so the things that only break on a real
+# custom domain — the Clerk `azp` check against PUBLIC_BASE_URL, the Turnstile
+# widget's hostname allowlist, the self-scan through the SELF binding, cookie
+# scope — break here first instead of in production.
+#
+# Access is NOT configured from this file. Cloudflare Access is an account-level
+# policy and wrangler has no say in it. `docs/ENGINEERING/DEPLOYMENT.md` has the
+# steps; until that policy exists this hostname is public, so create it before
+# the first deploy, not after.
+#
+# Before the first staging deploy:
+#   npx wrangler d1 create radar-db-staging   → paste the id below
+#   npx wrangler d1 migrations apply radar-db-staging --remote --env staging
+# ---------------------------------------------------------------------------
+[env.staging]
+name = "hacktheworld-radar-staging"
+
+[env.staging.assets]
+directory = "./frontend"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
+
+[env.staging.observability]
+enabled = true
+
+[env.staging.placement]
+mode = "smart"
+
+# Same zone as production. The proxied `*.hackthe.world` record means this
+# attaches without creating DNS. Rollback = delete this block and redeploy.
+[[env.staging.routes]]
+pattern = "staging.radar.hackthe.world"
+zone_name = "hackthe.world"
+custom_domain = true
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+PUBLIC_BASE_URL = "https://staging.radar.hackthe.world"
+# Deliberately off, and it stays off until a Turnstile widget exists whose
+# hostname allowlist contains staging.radar.hackthe.world. A site key is bound
+# to its hostnames: reusing production's here fails every challenge, and
+# REQUIRE_TURNSTILE = "true" would then refuse every guest scan with nothing on
+# screen to solve. See docs/DECISIONS/0008.
+REQUIRE_TURNSTILE = "false"
+ADMIN_CLERK_USER_IDS = "user_3HQ63ghjmAWa30EYuWCQyrWgilg"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "radar-db-staging"
+database_id = "PLACEHOLDER_CREATE_STAGING_D1_BEFORE_DEPLOYING_STAGING"
+migrations_dir = "backend/migrations"
+
+# Staging scans itself through this, exactly as production does. Points at the
+# staging Worker — never at production. See the SELF note above.
+[[env.staging.services]]
+binding = "SELF"
+service = "hacktheworld-radar-staging"

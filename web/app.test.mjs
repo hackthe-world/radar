@@ -4,12 +4,14 @@ import {
   accountDisplayName,
   apiHeaders,
   cardHostFrom,
+  displayHost,
   formatDate,
   gradeColour,
   gradeLadderRows,
   normalizeTarget,
   routeFor,
   scoreCardCopy,
+  scoreCardFileName,
   shareMessage,
   shareTargets,
 } from "./public/app.js";
@@ -49,16 +51,21 @@ assert.doesNotMatch(builtHtml, /40\+/);
 // --- Score card and sharing ------------------------------------------------
 
 const failingReport = {
+  target: { host: "example.com", url: "https://example.com/" },
   score: { total: 45, max: 105, grade: "F" },
   summary: { passed: 7, warnings: 9, failed: 4, informational: 2 },
 };
 
 const card = scoreCardCopy(failingReport);
-assert.equal(card.headline, "My website scored 45/105 on Radar");
+assert.equal(card.headline, "example.com scored 45/105 on Radar");
 assert.equal(card.gradeLine, "Grade: F");
 assert.equal(card.tallyText, "7 passed · 9 warnings · 4 failed");
-assert.equal(card.host, "radar.hackthe.world");
-assert.equal(card.alt, "My website scored 45/105 on Radar. Grade: F. 7 passed · 9 warnings · 4 failed.");
+assert.equal(card.site, "example.com");
+// The footer domain is Radar's own address, never the scanned one. Conflating
+// the two would print the wrong domain on every card.
+assert.equal(card.brandHost, "radar.hackthe.world");
+assert.equal(scoreCardCopy(failingReport, "staging.radar.hackthe.world").brandHost, "staging.radar.hackthe.world");
+assert.equal(card.alt, "example.com scored 45/105 on Radar. Grade: F. 7 passed · 9 warnings · 4 failed.");
 
 // The card quotes the report's own denominator. `score.max` is 105 because the
 // Permissions-Policy bonus sits outside the 100-point base budget, and a card
@@ -69,20 +76,34 @@ assert.match(card.score, /^\d+\/105$/);
 // One warning is a warning. The tally is the line people read first.
 assert.equal(scoreCardCopy({ ...failingReport, summary: { passed: 1, warnings: 1, failed: 1 } }).tallyText, "1 passed · 1 warning · 1 failed");
 
-// The website is never named on the card — that is the whole reason it can be
-// posted publicly. Nothing here may grow a host.
-assert.doesNotMatch(JSON.stringify(card), /example\.com/);
-assert.equal(
-  JSON.stringify(scoreCardCopy({ ...failingReport, target: { host: "example.com" } })).includes("example.com"),
-  false,
-);
+// The card names the website. What it must never carry is a finding, an
+// evidence value or anything describing *how* a site is weak — that stays on
+// the report page, behind the link.
+const detailed = JSON.stringify(scoreCardCopy(failingReport));
+for (const leak of ["unsafe-inline", "Strict-Transport-Security", "hsts", "remediation"]) {
+  assert.ok(!detailed.includes(leak), `Score card must not carry ${leak}`);
+}
+
+assert.equal(displayHost("www.example.com"), "example.com");
+assert.equal(displayHost("EXAMPLE.com"), "EXAMPLE.com");
+assert.equal(displayHost(""), "This website");
+assert.equal(displayHost(undefined), "This website");
+// Truncated from the left: the registrable domain is the end of a hostname, so
+// a long host keeps the part that identifies the site.
+const long = displayHost("checkout.eu-west-1.internal.a-very-long-company-name.example.com");
+assert.ok(long.length <= 34, `expected <= 34 chars, got ${long.length}`);
+assert.ok(long.startsWith("…") && long.endsWith("example.com"));
+
+assert.equal(scoreCardFileName(failingReport), "radar-example-com-score-card.png");
+assert.equal(scoreCardFileName({ target: { host: "" } }), "radar-score-card.png");
+assert.match(scoreCardFileName({ target: { host: "a-very-long.example.co.uk" } }), /^radar-[a-z0-9-]+-score-card\.png$/);
 
 assert.equal(gradeColour("S+"), gradeColour("A"));
 assert.notEqual(gradeColour("A"), gradeColour("C"));
 assert.notEqual(gradeColour("C"), gradeColour("F"));
 
 const message = shareMessage(card);
-assert.equal(message, "My website scored 45/105 on Radar. Grade: F — 7 passed · 9 warnings · 4 failed.");
+assert.equal(message, "example.com scored 45/105 on Radar. Grade: F — 7 passed · 9 warnings · 4 failed.");
 assert.ok(message.length < 260, "The post text must survive a 280-character limit with a URL after it");
 
 const targets = shareTargets(message, "https://radar.hackthe.world/scan/k3mq7xd9");
