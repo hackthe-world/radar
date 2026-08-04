@@ -1028,6 +1028,7 @@ async function adminPage() {
 
   let stats;
   try {
+    await initClerk().catch((error) => console.warn("Radar sign-in is unavailable.", error));
     stats = await api(`/api/stats?days=${days}`);
   } catch (error) {
     // The endpoint answers 404 rather than 403 so it does not confirm itself to
