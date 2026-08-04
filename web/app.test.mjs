@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { accountDisplayName, apiHeaders, formatDate, normalizeTarget, routeFor } from "./public/app.js";
+import {
+  accountDisplayName,
+  apiHeaders,
+  cardHostFrom,
+  formatDate,
+  gradeColour,
+  gradeLadderRows,
+  normalizeTarget,
+  routeFor,
+  scoreCardCopy,
+  shareMessage,
+  shareTargets,
+} from "./public/app.js";
 
 const homeContent = JSON.parse(readFileSync(new URL("../content/home.json", import.meta.url), "utf8"));
 const appSource = readFileSync(new URL("./public/app.js", import.meta.url), "utf8");
@@ -11,6 +23,8 @@ assert.equal(normalizeTarget("http://example.com/path"), "http://example.com/pat
 assert.deepEqual(routeFor("/scan/k3mq7xd9"), { name: "scan", id: "k3mq7xd9" });
 assert.deepEqual(routeFor("/account"), { name: "account" });
 assert.deepEqual(routeFor("/admin"), { name: "admin" });
+assert.deepEqual(routeFor("/stats"), { name: "stats" });
+assert.deepEqual(routeFor("/stats/"), { name: "stats" });
 assert.equal(formatDate(null), "Permanent");
 assert.equal(accountDisplayName({ email: null }), "Signed-in account");
 
@@ -31,6 +45,80 @@ assert.match(homeContent.hero.bodyFirstLine, /15\+ security checks/);
 assert.equal(homeContent.hero.proofChecks, "15+ checks");
 assert.doesNotMatch(JSON.stringify(homeContent), /40\+/);
 assert.doesNotMatch(builtHtml, /40\+/);
+
+// --- Score card and sharing ------------------------------------------------
+
+const failingReport = {
+  score: { total: 45, max: 105, grade: "F" },
+  summary: { passed: 7, warnings: 9, failed: 4, informational: 2 },
+};
+
+const card = scoreCardCopy(failingReport);
+assert.equal(card.headline, "My website scored 45/105 on Radar");
+assert.equal(card.gradeLine, "Grade: F");
+assert.equal(card.tallyText, "7 passed · 9 warnings · 4 failed");
+assert.equal(card.host, "radar.hackthe.world");
+assert.equal(card.alt, "My website scored 45/105 on Radar. Grade: F. 7 passed · 9 warnings · 4 failed.");
+
+// The card quotes the report's own denominator. `score.max` is 105 because the
+// Permissions-Policy bonus sits outside the 100-point base budget, and a card
+// that disagreed with the page it came from would be the overclaiming this
+// product exists to point at.
+assert.match(card.score, /^\d+\/105$/);
+
+// One warning is a warning. The tally is the line people read first.
+assert.equal(scoreCardCopy({ ...failingReport, summary: { passed: 1, warnings: 1, failed: 1 } }).tallyText, "1 passed · 1 warning · 1 failed");
+
+// The website is never named on the card — that is the whole reason it can be
+// posted publicly. Nothing here may grow a host.
+assert.doesNotMatch(JSON.stringify(card), /example\.com/);
+assert.equal(
+  JSON.stringify(scoreCardCopy({ ...failingReport, target: { host: "example.com" } })).includes("example.com"),
+  false,
+);
+
+assert.equal(gradeColour("S+"), gradeColour("A"));
+assert.notEqual(gradeColour("A"), gradeColour("C"));
+assert.notEqual(gradeColour("C"), gradeColour("F"));
+
+const message = shareMessage(card);
+assert.equal(message, "My website scored 45/105 on Radar. Grade: F — 7 passed · 9 warnings · 4 failed.");
+assert.ok(message.length < 260, "The post text must survive a 280-character limit with a URL after it");
+
+const targets = shareTargets(message, "https://radar.hackthe.world/scan/k3mq7xd9");
+assert.match(targets.x, /^https:\/\/x\.com\/intent\/post\?/);
+assert.match(targets.reddit, /^https:\/\/www\.reddit\.com\/submit\?/);
+for (const url of Object.values(targets)) {
+  assert.equal(new URL(url).searchParams.get("url"), "https://radar.hackthe.world/scan/k3mq7xd9");
+  // Encoded, not interpolated. A raw "&" or "#" in the message would truncate
+  // the post and silently drop the link that makes the share worth anything.
+  assert.ok(!url.includes("·"), "Message text must be percent-encoded into the intent URL");
+}
+assert.equal(new URL(targets.x).searchParams.get("text"), message);
+assert.equal(new URL(targets.reddit).searchParams.get("title"), message);
+
+assert.equal(cardHostFrom("https://radar.hackthe.world/scan/abc"), "radar.hackthe.world");
+assert.equal(cardHostFrom("not a url"), "radar.hackthe.world");
+assert.equal(cardHostFrom("", "fallback.example"), "fallback.example");
+
+// --- Grade ladder ----------------------------------------------------------
+
+const ladder = gradeLadderRows([
+  { grade: "S+", sites: 0, share: 0 },
+  { grade: "A", sites: 5, share: 0.25 },
+  { grade: "F", sites: 15, share: 0.75 },
+]);
+assert.equal(ladder.length, 3);
+// Scaled against the largest band, not the total, so small bands stay visible.
+assert.equal(ladder[2].width, 100);
+assert.equal(ladder[1].width, 33);
+assert.equal(ladder[0].width, 0);
+assert.equal(ladder[0].share, "0%");
+assert.equal(ladder[2].share, "75%");
+assert.equal(ladder[0].tone, "pass");
+assert.equal(ladder[2].tone, "fail");
+// A band with a real site in it never reads as 0% — "0%" must mean "none".
+assert.equal(gradeLadderRows([{ grade: "S", sites: 1, share: 0.0002 }, { grade: "F", sites: 9999, share: 0.9998 }])[0].share, "0.1%");
 
 for (const [, path] of appSource.matchAll(/homeContent\.([A-Za-z0-9_.]+)/g)) {
   const value = path.split(".").reduce((current, key) => current?.[key], homeContent);

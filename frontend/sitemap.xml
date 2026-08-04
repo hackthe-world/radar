@@ -9,6 +9,13 @@
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
+  <!-- Aggregate counts per grade, no website named. Safe to index precisely
+       because it says how many sites hold an F and never which ones. -->
+  <url>
+    <loc>https://radar.hackthe.world/stats</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
   <url>
     <loc>https://radar.hackthe.world/plus</loc>
     <changefreq>monthly</changefreq>
