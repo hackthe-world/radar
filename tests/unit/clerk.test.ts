@@ -88,7 +88,7 @@ describe('Clerk session verification', () => {
       PUBLIC_BASE_URL: 'https://radar.hackthe.world',
     } as unknown as RequestContext['env'];
 
-    await expect(resolveActor(request, env, NOW)).resolves.toBe(GUEST_ACTOR);
+    await expect(resolveActor(request, env, new Date(NOW))).resolves.toBe(GUEST_ACTOR);
   });
 
   it('accepts either backend credential but not neither', () => {

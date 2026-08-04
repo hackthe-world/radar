@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { accountDisplayName, formatDate, normalizeTarget, routeFor } from "./public/app.js";
+import { accountDisplayName, apiHeaders, formatDate, normalizeTarget, routeFor } from "./public/app.js";
 
 const homeContent = JSON.parse(readFileSync(new URL("../content/home.json", import.meta.url), "utf8"));
 const appSource = readFileSync(new URL("./public/app.js", import.meta.url), "utf8");
@@ -13,6 +13,17 @@ assert.deepEqual(routeFor("/account"), { name: "account" });
 assert.deepEqual(routeFor("/admin"), { name: "admin" });
 assert.equal(formatDate(null), "Permanent");
 assert.equal(accountDisplayName({ email: null }), "Signed-in account");
+
+const authenticated = await apiHeaders({ "content-type": "application/json" }, {
+  session: { getToken: async () => "session-token" },
+});
+assert.equal(authenticated.get("Authorization"), "Bearer session-token");
+assert.equal(authenticated.get("content-type"), "application/json");
+
+const explicit = await apiHeaders({ Authorization: "Bearer explicit" }, {
+  session: { getToken: async () => { throw new Error("must not be called"); } },
+});
+assert.equal(explicit.get("Authorization"), "Bearer explicit");
 assert.match(builtHtml, /<link rel="canonical" href="https:\/\/radar\.hackthe\.world\/">/);
 assert.ok(builtHtml.lastIndexOf("<script") < builtHtml.indexOf("</body>"), "Scripts must stay inside the HTML body");
 

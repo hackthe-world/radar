@@ -4,6 +4,8 @@
 
 import { describe, expect, it } from 'vitest';
 
+import worker from '../../backend/src/index.js';
+import type { Env } from '../../backend/src/env.js';
 import { ApiError } from '../../backend/src/lib/errors.js';
 import { safeReturnPath } from '../../backend/src/lib/cookies.js';
 import { Router } from '../../backend/src/router.js';
@@ -68,6 +70,29 @@ describe('router', () => {
 
   it('lists its patterns for the surface-drift check', () => {
     expect(router.patterns()).toContain('GET /api/scan/:id');
+  });
+});
+
+describe('plain HTTP entry', () => {
+  const assets = { fetch: async () => new Response('asset') } as unknown as Fetcher;
+
+  it('keeps localhost usable for development', async () => {
+    const response = await worker.fetch(
+      new Request('http://localhost:8787/account'),
+      { ENVIRONMENT: 'development', ASSETS: assets } as Env,
+      {} as ExecutionContext,
+    );
+    expect(response.status).toBe(200);
+  });
+
+  it('still redirects production traffic to HTTPS', async () => {
+    const response = await worker.fetch(
+      new Request('http://radar.hackthe.world/account'),
+      { ENVIRONMENT: 'production', ASSETS: assets } as Env,
+      {} as ExecutionContext,
+    );
+    expect(response.status).toBe(301);
+    expect(response.headers.get('location')).toBe('https://radar.hackthe.world/account');
   });
 });
 

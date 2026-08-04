@@ -22,6 +22,18 @@ nobody has stepped on yet).
 
 ---
 
+## [2026-08-03] high: Clerk issued a session but Radar still returned 401
+**Cause:** Clerk's custom-domain session was available through
+`Clerk.session.getToken()`, but frontend API calls relied only on the browser
+attaching a same-origin `__session` cookie. It did not, so Radar received no
+token and treated the signed-in visitor as a guest. The sign-in gate also kept
+the already-consumed Turnstile token, making the second attempt fail as expired.
+**Fix:** attach Clerk's current token as `Authorization: Bearer` on API calls,
+wait for the Turnstile handle before using it, reset successful challenges, and
+refresh `/account` when Clerk reports a signed-in user. Pass a `Date` into
+`resolveActor` so the type boundary prevents seconds being mistaken for
+milliseconds during JWT claim validation.
+
 ## [2026-08-02] high: security headers shipped, deployed, and did nothing
 **Cause:** `run_worker_first = ["/api/*"]` in `wrangler.toml`. With a **path
 list**, only those paths invoke the Worker; every other request is answered by

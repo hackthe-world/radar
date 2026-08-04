@@ -38,6 +38,9 @@ used.
 Every request that is not `/api/health` or `/api/catalogue` runs `resolveActor`:
 
 1. Read the token — `Authorization: Bearer` first, then the `__session` cookie.
+   Clerk's custom frontend domain does not set a Radar-origin session cookie,
+   so the frontend obtains `Clerk.session.getToken()` and sends the bearer
+   header explicitly; the cookie remains a fallback for same-origin setups.
 2. Verify the RS256 signature.
    - With `CLERK_JWT_KEY` set: **networkless**, against the PEM public key.
    - Without it: against Clerk's JWKS, fetched once per isolate and cached by `kid`.

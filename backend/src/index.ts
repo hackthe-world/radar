@@ -63,7 +63,7 @@ export default {
     // for it — the only check keeping it off S+. Relying on infrastructure you
     // cannot see from inside the request is also just weaker than doing it
     // yourself.
-    if (url.protocol === 'http:') {
+    if (url.protocol === 'http:' && environmentOf(env) !== 'development') {
       url.protocol = 'https:';
       return Response.redirect(url.toString(), 301);
     }
@@ -92,7 +92,7 @@ export default {
       const { handler, params } = router.resolve(request.method, url.pathname);
 
       const now = new Date();
-      const actor = PUBLIC_ROUTES.has(url.pathname) ? GUEST_ACTOR : await resolveActor(request, env, Math.floor(now.getTime() / 1000));
+      const actor = PUBLIC_ROUTES.has(url.pathname) ? GUEST_ACTOR : await resolveActor(request, env, now);
 
       const context: RequestContext = { request, env, ctx, url, params, actor, log, now };
 
