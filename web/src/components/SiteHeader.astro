@@ -7,6 +7,10 @@ import homeContent from "../../../content/home.json";
   <nav aria-label="Main navigation">
     <a href="/#how-it-works" data-cms="home.json#navigation.howItWorks">{homeContent.navigation.howItWorks}</a>
     <a href="/#checks" data-cms="home.json#navigation.checks">{homeContent.navigation.checks}</a>
+    <!-- A real link, not a hash: /stats is its own page and its own crawlable
+         URL. It is in the nav because the grade distribution is the strongest
+         argument Radar has that does not require trusting Radar. -->
+    <a href="/stats" data-link data-cms="home.json#navigation.stats">{homeContent.navigation.stats}</a>
     <a href="/#plans" data-cms="home.json#navigation.pricing">{homeContent.navigation.pricing}</a>
   </nav>
   <a class="button button-outline header-cta" href="/#scan"><span data-cms="home.json#navigation.scanNow">{homeContent.navigation.scanNow}</span> <span aria-hidden="true">→</span></a>
