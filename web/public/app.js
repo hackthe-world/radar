@@ -58,6 +58,7 @@ export function routeFor(pathname) {
   if (scan) return { name: "scan", id: scan[1] };
   if (pathname === "/account" || pathname === "/account/") return { name: "account" };
   if (pathname === "/plus" || pathname === "/plus/") return { name: "plus" };
+  if (pathname === "/stats" || pathname === "/stats/") return { name: "stats" };
   if (pathname === "/admin" || pathname === "/admin/") return { name: "admin" };
   if (pathname === "/" || pathname === "") return { name: "home" };
   return { name: "not-found" };
@@ -409,15 +410,21 @@ function scanForm(id, compact = false) {
     </form>`;
 }
 
-function bindScanForm(id) {
+/**
+ * `compact` must match the flag the form was rendered with — it decides which
+ * authored label the button is restored to after a failed scan. Guessing it
+ * from the id worked while there were exactly two forms; /stats made that a
+ * third caller silently restoring the wrong copy.
+ */
+function bindScanForm(id, compact = false) {
   const form = document.querySelector(`#${id}`);
   if (!form) return;
 
   let turnstile = null;
   mountTurnstile(form.querySelector(".turnstile-slot"), "scan").then((handle) => { turnstile = handle; });
 
-  const buttonPath = id === "closing-scan" ? "closing.scanButton" : "hero.scanButton";
-  const buttonLabel = id === "closing-scan" ? homeContent.closing.scanButton : homeContent.hero.scanButton;
+  const buttonPath = compact ? "closing.scanButton" : "hero.scanButton";
+  const buttonLabel = compact ? homeContent.closing.scanButton : homeContent.hero.scanButton;
   const resetScanButton = () => {
     form.querySelector("button").innerHTML =
       `<span data-cms="home.json#${buttonPath}">${escapeHtml(buttonLabel)}</span> <span aria-hidden="true">→</span>`;
@@ -638,7 +645,7 @@ function homePage() {
     </section>`;
 
   bindScanForm("hero-scan");
-  bindScanForm("closing-scan");
+  bindScanForm("closing-scan", true);
   bindLinks();
   loadCatalogue();
 }
@@ -674,6 +681,333 @@ async function loadCatalogue() {
   }
 }
 
+// --- The score card --------------------------------------------------------
+//
+// Every audit ends with something worth posting. `docs/INTENT/METRICS.md` makes
+// "scans that produce a shared or saved report" the north star, and a link on
+// its own is a weak thing to share — it asks somebody to click before they know
+// whether it is interesting. An image says the interesting part up front.
+//
+// **The card names the website it scanned.** An anonymous "my website scored
+// 45/105" is a claim nobody can place; the host is what makes it a result. The
+// card still carries only what the report page already shows any visitor with
+// the link — a score, a grade and three counts — and never a finding, an
+// evidence value or anything describing *how* a site is weak. That line is the
+// one that matters and it has not moved: `/scan/:id` stays noindex, and
+// `/stats` still publishes counts without naming anyone.
+//
+// **It is drawn here, not on the server.** No endpoint, no stored image, no
+// second place for a report to leak from. A canvas is ~90 lines and the browser
+// already has the report.
+
+/** 1200x630 — the size every card renderer on every platform expects. */
+const CARD_WIDTH = 1200;
+const CARD_HEIGHT = 630;
+
+const CARD_INK = "#050706";
+const CARD_PANEL = "#0a0e0c";
+const CARD_EDGE = "#26301f";
+const CARD_TEXT = "#f4f5f3";
+const CARD_MUTED = "#a5aaa4";
+const CARD_ACID = "#b8ff00";
+const CARD_WARN = "#ffd60a";
+const CARD_DANGER = "#ff5c5c";
+
+/**
+ * Font stacks written out rather than read from CSS custom properties.
+ *
+ * Canvas takes a font shorthand string and resolves it itself; it cannot see a
+ * `var()`. These mirror `--sans` and `--mono` in global.css, with the same
+ * fallbacks, so the card renders in the site's face where it is installed and in
+ * a sane one where it is not.
+ */
+function cardSans(size, weight = 800) {
+  return `${weight} ${size}px "Segoe UI Variable Display", "Segoe UI", Inter, Arial, sans-serif`;
+}
+
+function cardMono(size, weight = 700) {
+  return `${weight} ${size}px "Cascadia Code", Consolas, "Liberation Mono", monospace`;
+}
+
+/**
+ * The grade's colour.
+ *
+ * Three bands, not seven: the card is read at thumbnail size on a timeline, and
+ * a seven-step gradient is indistinguishable there. Good, middling, bad is the
+ * whole message an image has room for.
+ */
+export function gradeColour(grade) {
+  if (grade === "S+" || grade === "S" || grade === "A") return CARD_ACID;
+  if (grade === "B" || grade === "C") return CARD_WARN;
+  return CARD_DANGER;
+}
+
+/** Longest host the card headline will print before it starts to shrink badly. */
+const MAX_CARD_HOST = 34;
+
+/**
+ * The scanned host as it appears on the card.
+ *
+ * `www.` comes off because it is noise nobody says out loud, and an over-long
+ * host is truncated from the left — the registrable domain is the end of a
+ * hostname, so `…checkout.eu-west-1.example.com` keeps the part that identifies
+ * the site and drops the part that does not.
+ */
+export function displayHost(host) {
+  const clean = String(host ?? "").trim().replace(/^www\./i, "");
+  if (clean.length === 0) return "This website";
+  return clean.length <= MAX_CARD_HOST ? clean : `…${clean.slice(-(MAX_CARD_HOST - 1))}`;
+}
+
+/**
+ * A filename that says what it is once it is sitting in a downloads folder.
+ *
+ * Slugged from the raw host, not from `displayHost` — the latter substitutes a
+ * readable placeholder when there is no host, and "radar-this-website-score-
+ * card.png" is not a filename anybody wanted.
+ */
+export function scoreCardFileName(report) {
+  const slug = String(report.target?.host ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return slug.length === 0 ? "radar-score-card.png" : `radar-${slug}-score-card.png`;
+}
+
+/**
+ * Everything the card and the share text say, derived once.
+ *
+ * Pure, and exported, so `web/app.test.mjs` can assert the wording and the
+ * arithmetic without a canvas or a DOM.
+ *
+ * `score.max` is 105, not 100 — the Permissions-Policy bonus sits outside the
+ * 100-point base budget (see backend/src/scanner/scoring.ts). The card quotes
+ * the report's own numbers rather than rounding to a friendlier denominator,
+ * because a card that disagrees with the page it came from is a bug, and
+ * `docs/INTENT/COPY.md` requires shipped numbers to be the real ones.
+ *
+ * `brandHost` is Radar's own address for the footer — the advertisement. It is
+ * a different thing from the scanned host in the headline, and conflating the
+ * two would print the wrong domain on every card.
+ */
+export function scoreCardCopy(report, brandHost = "radar.hackthe.world") {
+  const score = `${report.score.total}/${report.score.max}`;
+  const grade = report.score.grade;
+  const site = displayHost(report.target?.host);
+  const { passed, warnings, failed } = report.summary;
+
+  // A zero is grey, not coloured. "0 failed" in alarm red is the card arguing
+  // with itself, and on an S+ card it is the only thing that looks like a
+  // problem.
+  const tone = (count, colour) => (count === 0 ? CARD_MUTED : colour);
+  const tally = [
+    { count: passed, label: "passed", colour: tone(passed, CARD_ACID) },
+    { count: warnings, label: warnings === 1 ? "warning" : "warnings", colour: tone(warnings, CARD_WARN) },
+    { count: failed, label: "failed", colour: tone(failed, CARD_DANGER) },
+  ];
+  const tallyText = tally.map((part) => `${part.count} ${part.label}`).join(" · ");
+
+  return {
+    score,
+    grade,
+    tally,
+    tallyText,
+    site,
+    headline: `${site} scored ${score} on Radar`,
+    gradeLine: `Grade: ${grade}`,
+    brandHost,
+    /** Read out in place of the canvas, which a screen reader cannot see into. */
+    alt: `${site} scored ${score} on Radar. Grade: ${grade}. ${tallyText}.`,
+  };
+}
+
+/** The post text. One line, because a second one gets cut off on every platform. */
+export function shareMessage(copy) {
+  return `${copy.site} scored ${copy.score} on Radar. Grade: ${copy.grade} — ${copy.tallyText}.`;
+}
+
+/**
+ * Share intent URLs.
+ *
+ * Plain links to each platform's own compose endpoint: no SDK, no widget, no
+ * third-party script. A share button that loaded a tracker would be Radar
+ * shipping the exact thing its own scan penalises.
+ */
+export function shareTargets(message, url) {
+  return {
+    x: `https://x.com/intent/post?text=${encodeURIComponent(message)}&url=${encodeURIComponent(url)}`,
+    reddit: `https://www.reddit.com/submit?url=${encodeURIComponent(url)}&title=${encodeURIComponent(message)}`,
+  };
+}
+
+/** Host of the shareable link, which is the address worth printing on the card. */
+export function cardHostFrom(reportUrl, fallback = "radar.hackthe.world") {
+  try {
+    return new URL(reportUrl).host || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Draw coloured runs along one baseline. Returns where the cursor ended up. */
+function drawRuns(ctx, runs, x, y) {
+  let cursor = x;
+  for (const run of runs) {
+    ctx.font = run.font;
+    ctx.fillStyle = run.colour;
+    ctx.fillText(run.text, cursor, y);
+    cursor += ctx.measureText(run.text).width;
+  }
+  return cursor;
+}
+
+function runsWidth(ctx, runs) {
+  return runs.reduce((total, run) => {
+    ctx.font = run.font;
+    return total + ctx.measureText(run.text).width;
+  }, 0);
+}
+
+/**
+ * Largest size at or below `from` that fits `maxWidth`.
+ *
+ * Measured rather than assumed because the card has to hold both "7/105" and
+ * "105/105", in whichever font the viewer's machine actually has. A headline
+ * that overflows the canvas is silently clipped, which is the one failure mode
+ * nobody would notice before it was posted.
+ */
+function fitSize(ctx, build, maxWidth, from, to) {
+  for (let size = from; size > to; size -= 2) {
+    if (runsWidth(ctx, build(size)) <= maxWidth) return size;
+  }
+  return to;
+}
+
+function roundedRect(ctx, x, y, width, height, radius) {
+  if (typeof ctx.roundRect === "function") {
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, radius);
+    return;
+  }
+  ctx.beginPath();
+  ctx.rect(x, y, width, height);
+}
+
+/**
+ * Render the card into `canvas`.
+ *
+ * The same canvas is both the on-page preview and the downloaded PNG, so what
+ * somebody sees before they click Download is the file they get — there is no
+ * second implementation to drift.
+ */
+function drawScoreCard(canvas, copy) {
+  const ctx = canvas.getContext("2d");
+  if (ctx === null) return false;
+
+  canvas.width = CARD_WIDTH;
+  canvas.height = CARD_HEIGHT;
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+
+  ctx.fillStyle = CARD_INK;
+  ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
+  // A hairline edge, so the card still reads as an object on a white timeline
+  // instead of bleeding into it.
+  ctx.strokeStyle = CARD_EDGE;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, CARD_WIDTH - 2, CARD_HEIGHT - 2);
+
+  drawRuns(ctx, [
+    { text: "RADAR", font: cardSans(42, 900), colour: CARD_TEXT },
+    { text: "°", font: cardSans(42, 900), colour: CARD_ACID },
+  ], 72, 108);
+
+  // Grade badge, right. Drawn first because the headline column is measured
+  // against its left edge.
+  const badge = { x: 872, y: 176, size: 256 };
+  const accent = gradeColour(copy.grade);
+  roundedRect(ctx, badge.x, badge.y, badge.size, badge.size, 22);
+  ctx.fillStyle = CARD_PANEL;
+  ctx.fill();
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  const gradeRuns = (size) => [{ text: copy.grade, font: cardMono(size, 900), colour: accent }];
+  ctx.textAlign = "center";
+  ctx.font = cardMono(fitSize(ctx, gradeRuns, badge.size - 64, 140, 60), 900);
+  ctx.fillStyle = accent;
+  ctx.fillText(copy.grade, badge.x + badge.size / 2, badge.y + 172);
+  ctx.font = cardMono(19, 700);
+  ctx.fillStyle = CARD_MUTED;
+  ctx.fillText("GRADE", badge.x + badge.size / 2, badge.y + 214);
+  ctx.textAlign = "left";
+
+  const column = badge.x - 72 - 56;
+
+  // The host is the subject of the sentence, so it gets the weight; the score
+  // is the only accent, because two coloured runs on one line read as a ransom
+  // note at thumbnail size.
+  const headlineRuns = (size) => [
+    { text: copy.site, font: cardSans(size, 800), colour: CARD_TEXT },
+    { text: " scored ", font: cardSans(size, 600), colour: CARD_MUTED },
+    { text: copy.score, font: cardSans(size, 800), colour: accent },
+    { text: " on Radar", font: cardSans(size, 600), colour: CARD_MUTED },
+  ];
+  const headlineSize = fitSize(ctx, headlineRuns, column, 50, 24);
+  drawRuns(ctx, headlineRuns(headlineSize), 72, 268);
+
+  ctx.fillStyle = CARD_ACID;
+  ctx.fillRect(72, 296, 320, 6);
+
+  drawRuns(ctx, [
+    { text: "Grade: ", font: cardMono(34, 700), colour: CARD_MUTED },
+    { text: copy.grade, font: cardMono(34, 900), colour: accent },
+  ], 72, 378);
+
+  const tallyRuns = (size) =>
+    copy.tally.flatMap((part, index) => [
+      ...(index === 0 ? [] : [{ text: "  ·  ", font: cardSans(size, 600), colour: CARD_EDGE }]),
+      { text: String(part.count), font: cardSans(size, 800), colour: part.colour },
+      { text: ` ${part.label}`, font: cardSans(size, 600), colour: CARD_MUTED },
+    ]);
+  drawRuns(ctx, tallyRuns(fitSize(ctx, tallyRuns, column, 28, 18)), 72, 446);
+
+  ctx.fillStyle = "#1b231a";
+  ctx.fillRect(72, 508, CARD_WIDTH - 144, 2);
+
+  ctx.font = cardMono(25, 700);
+  ctx.fillStyle = CARD_ACID;
+  ctx.fillText(copy.brandHost, 72, 566);
+
+  ctx.textAlign = "right";
+  ctx.font = cardSans(21, 600);
+  ctx.fillStyle = CARD_MUTED;
+  ctx.fillText("Scan your own site free", CARD_WIDTH - 72, 566);
+  ctx.textAlign = "left";
+
+  return true;
+}
+
+/** Hand the canvas to the browser as a file. Resolves false if it could not. */
+function downloadScoreCard(canvas, fileName) {
+  return new Promise((resolve) => {
+    if (typeof canvas.toBlob !== "function") return resolve(false);
+    canvas.toBlob((blob) => {
+      if (blob === null) return resolve(false);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      // Revoked on the next frame rather than immediately: Safari has not
+      // finished reading the blob when click() returns, and a revoked URL there
+      // downloads a zero-byte file.
+      window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+      resolve(true);
+    }, "image/png");
+  });
+}
+
 /*
  * "Audit", not "report", in everything a person reads.
  *
@@ -700,23 +1034,81 @@ async function reportPage(id) {
 }
 
 /**
- * Copying the audit link.
+ * The share block that closes every audit.
  *
  * This exists because `docs/INTENT/METRICS.md` makes "scans that produce a
- * shared or saved report" the north star, and until now there was no way to
- * share one — the link was in the address bar and nothing observed it leaving.
+ * shared or saved report" the north star, and until it did there was no way to
+ * share one — the link sat in the address bar and nothing observed it leaving.
  * A metric with no surface behind it is a metric that stays at zero forever.
+ *
+ * Four actions, because they are four different intentions: send it to the
+ * person who owns the site, keep the image, tell a timeline, tell a forum.
  */
-function bindShareReport(reportUrl, host) {
-  const button = document.querySelector("#copy-report-link");
-  if (!button) return;
+function shareBlock() {
+  return `<section class="share-block" id="share-result" aria-labelledby="share-result-title">
+    <p class="section-kicker">Share result</p>
+    <h2 id="share-result-title">Post the score card.</h2>
+    <p class="share-lead">A 1200&times;630 PNG, ready for any timeline. It carries the website, the score, the grade and the tally — never a finding or a piece of evidence.</p>
+    <canvas class="share-card" id="score-card" role="img" aria-label=""></canvas>
+    <div class="share-actions">
+      <button class="button" type="button" id="download-score-card">Download score card</button>
+      <button class="button button-quiet" type="button" id="copy-report-link">Copy report link</button>
+      <button class="button button-quiet share-x" type="button" id="share-on-x"><i class="share-glyph" aria-hidden="true">&#120143;</i> Share on X</button>
+      <button class="button button-quiet share-reddit" type="button" id="share-on-reddit">Share on Reddit</button>
+    </div>
+    <p class="share-note" id="share-note" aria-live="polite"></p>
+  </section>`;
+}
 
-  button.addEventListener("click", async () => {
+function bindShareBlock(payload) {
+  const { report } = payload;
+  const reportUrl = payload.reportUrl || location.href;
+  const copy = scoreCardCopy(report, cardHostFrom(reportUrl));
+  const message = shareMessage(copy);
+  const targets = shareTargets(message, reportUrl);
+  const note = document.querySelector("#share-note");
+
+  const canvas = document.querySelector("#score-card");
+  let cardDrawn = false;
+  if (canvas) {
+    canvas.setAttribute("aria-label", copy.alt);
+    cardDrawn = drawScoreCard(canvas, copy);
+    // A canvas that will not draw is a blank rectangle claiming to be a score
+    // card. Take it off the page rather than leave the claim standing.
+    if (!cardDrawn) canvas.remove();
+  }
+
+  const openShare = (name, url) => {
+    track("report_shared", { method: name });
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  document.querySelector("#share-on-x")?.addEventListener("click", () => openShare("x", targets.x));
+  document.querySelector("#share-on-reddit")?.addEventListener("click", () => openShare("reddit", targets.reddit));
+
+  const download = document.querySelector("#download-score-card");
+  if (!cardDrawn) download?.remove();
+  download?.addEventListener("click", async () => {
+    download.disabled = true;
+    try {
+      const saved = await downloadScoreCard(canvas, scoreCardFileName(report));
+      if (saved) {
+        track("report_shared", { method: "download_card" });
+        if (note) note.textContent = `Saved as ${scoreCardFileName(report)}.`;
+      } else {
+        showToast("Radar could not save the score card. Right-click the image to save it instead.");
+      }
+    } finally {
+      download.disabled = false;
+    }
+  });
+
+  document.querySelector("#copy-report-link")?.addEventListener("click", async () => {
     // The Web Share sheet is the better action where it exists — on a phone it
     // reaches the messaging app the developer is actually going to paste into.
     if (navigator.share) {
       try {
-        await navigator.share({ title: `RADAR | ${host} security audit`, url: reportUrl });
+        await navigator.share({ title: `RADAR | ${report.target.host} security audit`, text: message, url: reportUrl });
         track("report_shared", { method: "native_share" });
         return;
       } catch (error) {
@@ -746,7 +1138,6 @@ function renderReport(payload) {
       <div class="report-target"><p class="section-kicker">Website security audit</p><h1>${escapeHtml(report.target.host)}</h1><div class="report-meta"><span>Score ${report.score.total}/${report.score.max}</span><span>Scanned ${escapeHtml(formatDate(createdAt || Date.parse(report.scannedAt) / 1000))}</span><span>${Math.round(report.durationMs / 100) / 10}s</span></div></div>
       <div class="report-grade"><strong>${escapeHtml(report.score.grade)}</strong><span>${report.score.total} / ${report.score.max}</span></div>
     </div>
-    <div class="report-actions"><button class="button button-quiet" type="button" id="copy-report-link">Copy audit link</button></div>
     <div class="notice">${permanent || !expiresAt ? "This audit link is permanent." : `This audit link expires ${escapeHtml(formatDate(expiresAt))}. ${report.limits.plan === "guest" ? "Create a free account for a 48-hour link." : ""}`}</div>
     ${notes.map((note) => `<div class="notice notice-danger">${escapeHtml(note)}</div>`).join("")}
     <div class="report-summary">
@@ -768,10 +1159,11 @@ function renderReport(payload) {
       <article class="card"><h3>Response</h3><p>HTTP status: ${escapeHtml(report.meta.httpStatus ?? "Unknown")}<br>Final URL: ${escapeHtml(report.target.finalUrl || report.target.url)}</p></article>
       <article class="card"><h3>Engine</h3><p>Version: ${escapeHtml(report.engineVersion)}<br>Audit ID: ${escapeHtml(report.id)}</p></article>
     </div></section>
+    ${shareBlock()}
   </div></section>`;
   bindLinks();
   bindFilters();
-  bindShareReport(payload.reportUrl, report.target.host);
+  bindShareBlock(payload);
 
   // Only counted when a prompt was genuinely rendered. An "upgrade prompt shown"
   // number that includes pages with no prompt on them makes the click-through
@@ -1136,6 +1528,97 @@ function renderAdmin(stats, days) {
   });
 }
 
+// --- Public stats (/stats) -------------------------------------------------
+//
+// The one page Radar can publish that argues for itself without a claim in it.
+// "Most websites score badly" is an assertion; a ladder with the counts on it
+// is the same sentence a reader reaches on their own.
+//
+// Aggregate only, and that is enforced at the endpoint, not here:
+// `GET /api/public/stats` returns counts per grade and nothing else. A public
+// page naming which domains hold an F would be a target list assembled out of
+// other people's scans.
+
+/** Tone per grade band. Matches `gradeColour` on the score card. */
+function gradeTone(grade) {
+  if (grade === "S+" || grade === "S" || grade === "A") return "pass";
+  if (grade === "B" || grade === "C") return "warn";
+  return "fail";
+}
+
+/**
+ * Bar widths.
+ *
+ * Scaled against the largest band rather than the total, so a distribution
+ * where one grade holds 80% still shows the small bands as something a reader
+ * can see and compare. The percentage next to each bar carries the true share,
+ * so nothing is being overstated by the drawing.
+ */
+export function gradeLadderRows(bands) {
+  const peak = Math.max(1, ...bands.map((band) => band.sites));
+  return bands.map((band) => ({
+    grade: band.grade,
+    sites: band.sites,
+    tone: gradeTone(band.grade),
+    width: Math.round((band.sites / peak) * 100),
+    share: band.sites === 0 ? "0%" : `${Math.max(0.1, Math.round(band.share * 1000) / 10)}%`,
+  }));
+}
+
+async function statsPage() {
+  document.title = "Live grade distribution — Radar";
+  main.innerHTML = `<section class="page-shell"><div class="container"><div class="loading-panel"><strong>READING THE LADDER</strong><p>Counting how many websites sit on each grade.</p><div class="progress-track" aria-hidden="true"><span></span></div></div></div></section>`;
+  try {
+    renderStats(await api("/api/public/stats"));
+  } catch (error) {
+    main.innerHTML = `<section class="page-shell"><div class="container"><div class="error-panel"><p class="section-kicker">Stats unavailable</p><h1>${escapeHtml(error.message)}</h1><p>Try again in a moment.</p><a class="button" href="/#scan" data-link>Run a scan</a></div></div></section>`;
+    bindLinks();
+  }
+}
+
+function renderStats(stats) {
+  const rows = gradeLadderRows(stats.grades || []);
+  const total = stats.sites || 0;
+
+  main.innerHTML = `<section class="page-shell"><div class="container">
+    <div class="page-header">
+      <div>
+        <p class="section-kicker">Live · every website Radar has scanned</p>
+        <h1>How the web is scoring.</h1>
+        <p>Each website counted once, on the grade of its most recent scan. No website is named here, and none ever will be.</p>
+      </div>
+      <div class="stats-total"><strong>${total}</strong><span>${total === 1 ? "website graded" : "websites graded"}</span></div>
+    </div>
+
+    ${total === 0
+      ? `<div class="empty-panel"><p class="section-kicker">Nothing to plot yet</p><h2>No website has been graded so far.</h2><p>The ladder fills in as scans run. Be the first line on it.</p></div>`
+      : `<div class="grade-ladder">${rows.map((row) => `
+        <div class="grade-band" data-tone="${row.tone}">
+          <span class="grade-band-letter">${escapeHtml(row.grade)}</span>
+          <span class="grade-band-bar"><i style="width:${row.width}%"></i></span>
+          <span class="grade-band-count"><strong>${row.sites}</strong><small>${escapeHtml(row.share)}</small></span>
+        </div>`).join("")}</div>`}
+
+    <div class="stats-legend">
+      <span><i class="key key-pass"></i>S+, S and A — the site is doing the work</span>
+      <span><i class="key key-warn"></i>B and C — protections present, gaps left</span>
+      <span><i class="key key-fail"></i>D and F — something a browser relies on is missing</span>
+    </div>
+
+    <p class="admin-note">Radar grades what a website tells anyone who asks: its headers, its cookies, its transport and its public files. A grade is a reading of that configuration at one moment, not a statement about whether a site has been broken into.</p>
+
+    <section class="section closing">
+      <p class="section-kicker" data-cms="home.json#closing.kicker">${escapeHtml(homeContent.closing.kicker)}</p>
+      <h2 class="section-title">Find your line on this chart.</h2>
+      <p class="section-lead" data-cms="home.json#closing.description">${escapeHtml(homeContent.closing.description)}</p>
+      ${scanForm("stats-scan", true)}
+    </section>
+  </div></section>`;
+
+  bindLinks();
+  bindScanForm("stats-scan", true);
+}
+
 function notFoundPage() {
   document.title = "Page not found — Radar";
   main.innerHTML = `<section class="page-shell"><div class="container"><div class="error-panel"><p class="section-kicker">404</p><h1>This page is not on Radar.</h1><p>Return home or run a website scan.</p><a class="button" href="/" data-link>Go home</a></div></div></section>`;
@@ -1161,7 +1644,7 @@ async function renderRoute() {
   // without Turnstile knowing. Dispose first so it is not left holding them.
   disposeTurnstileWidgets();
   const route = routeFor(location.pathname);
-  setIndexable(route.name === "home" || route.name === "plus");
+  setIndexable(route.name === "home" || route.name === "plus" || route.name === "stats");
 
   // The route name, never the path. `/scan/<id>` resolves to a domain somebody
   // scanned; recording the path would put that domain into the analytics table
@@ -1172,6 +1655,7 @@ async function renderRoute() {
   else if (route.name === "scan") await reportPage(route.id);
   else if (route.name === "account") await accountPage();
   else if (route.name === "plus") await plusPage();
+  else if (route.name === "stats") await statsPage();
   else if (route.name === "admin") await adminPage();
   else notFoundPage();
 }

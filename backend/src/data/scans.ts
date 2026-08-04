@@ -8,7 +8,7 @@
  */
 
 import { capabilitiesFor, type Plan } from '../plans.js';
-import type { ScanReport } from '../scanner/types.js';
+import type { Grade, ScanReport } from '../scanner/types.js';
 
 export interface StoredScan {
   id: string;
@@ -158,6 +158,83 @@ export async function listScansForUser(
     createdAt: row.created_at,
     expiresAt: row.expires_at,
   }));
+}
+
+// --- Public grade distribution ---------------------------------------------
+
+/** Best to worst. The order the ladder is read in, so the order it is returned. */
+export const GRADE_ORDER: readonly Grade[] = ['S+', 'S', 'A', 'B', 'C', 'D', 'F'];
+
+export interface GradeBand {
+  grade: Grade;
+  /** Distinct websites whose most recent scan landed on this grade. */
+  sites: number;
+  /** Share of all graded websites, 0–1. Zero when nothing has been scanned. */
+  share: number;
+}
+
+export interface GradeDistribution {
+  sites: number;
+  bands: GradeBand[];
+}
+
+/**
+ * Shape raw `grade → count` rows into the full ladder.
+ *
+ * Every grade is present even at zero, because the shape of the ladder *is* the
+ * finding: a chart that silently omits S+ reads as "nobody can get one" only if
+ * you already knew the band existed. Pure, so `tests/unit/public-stats.test.ts`
+ * can hold the arithmetic without a database.
+ *
+ * Unknown grades are dropped rather than shown. The only way one appears is a
+ * row written by an engine version that graded differently, and inventing a
+ * band for it would put a value nobody can interpret on a public page.
+ */
+export function shapeGradeDistribution(rows: ReadonlyArray<{ grade: string; total: number }>): GradeDistribution {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    if (!GRADE_ORDER.includes(row.grade as Grade)) continue;
+    const total = Number.isFinite(row.total) ? Math.max(0, Math.trunc(row.total)) : 0;
+    counts.set(row.grade, (counts.get(row.grade) ?? 0) + total);
+  }
+
+  const sites = [...counts.values()].reduce((sum, total) => sum + total, 0);
+
+  return {
+    sites,
+    bands: GRADE_ORDER.map((grade) => {
+      const count = counts.get(grade) ?? 0;
+      return { grade, sites: count, share: sites === 0 ? 0 : count / sites };
+    }),
+  };
+}
+
+/**
+ * How many distinct websites sit on each grade.
+ *
+ * Counted per **website**, not per scan, and from each website's most recent
+ * scan. Counting scans would let one person rescanning the same domain twenty
+ * times move a public number, and a domain that was fixed between scans would
+ * be counted on both the old grade and the new one — so the page would answer a
+ * question nobody asked.
+ *
+ * Reads `scans` directly rather than the analytics tables: `events` deliberately
+ * never records a scanned host (see migration 0003), so it cannot answer "how
+ * many *sites*". Nothing identifying leaves this function — the host is the
+ * grouping key and only the count comes back.
+ */
+export async function readGradeDistribution(db: D1Database): Promise<GradeDistribution> {
+  const { results } = await db
+    .prepare(
+      `SELECT grade, COUNT(*) AS total FROM (
+         SELECT grade, ROW_NUMBER() OVER (PARTITION BY target_host ORDER BY created_at DESC, rowid DESC) AS recency
+           FROM scans
+       ) WHERE recency = 1
+       GROUP BY grade`,
+    )
+    .all<{ grade: string; total: number }>();
+
+  return shapeGradeDistribution(results);
 }
 
 /**

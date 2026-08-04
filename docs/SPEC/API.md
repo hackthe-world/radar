@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-03
+updated: 2026-08-04
 owner: backend
 ---
 
@@ -395,6 +395,47 @@ three days counts three times. There is no query that de-duplicates across days
 `mostWantedFeature` is read from `plus_reservations`, not from an event.
 `METRICS.md` calls it the highest-value field there is, and it is worth reading
 verbatim rather than as a bucketed count.
+
+### GET /api/public/stats
+
+The grade distribution published at `/stats`. **Public and unauthenticated** —
+no session is resolved for it, because the response is identical for everyone.
+
+```jsonc
+{
+  "sites": 312,
+  "grades": [
+    { "grade": "S+", "sites": 2,   "share": 0.0064 },
+    { "grade": "S",  "sites": 9,   "share": 0.0288 },
+    { "grade": "A",  "sites": 24,  "share": 0.0769 },
+    { "grade": "B",  "sites": 41,  "share": 0.1314 },
+    { "grade": "C",  "sites": 58,  "share": 0.1859 },
+    { "grade": "D",  "sites": 77,  "share": 0.2468 },
+    { "grade": "F",  "sites": 101, "share": 0.3237 }
+  ],
+  "generatedAt": 1785000000
+}
+```
+
+**Counts only. This endpoint never returns a website, and never may.** A public
+list of which domains hold an F would be a target list assembled out of other
+people's scans — the same objection that makes `/scan/:id` `noindex` and puts
+`Disallow: /scan/` in `robots.txt`. Aggregate counts carry the argument without
+naming anyone, so aggregate counts are all this returns.
+
+Counted **per website, on its most recent scan**, not per scan. Counting scans
+would let one person rescanning the same domain twenty times move a public
+number, and a domain fixed between two scans would appear on both the old grade
+and the new one.
+
+All seven grades are always present, at zero if nothing holds them: the shape of
+the ladder is the point, and a response that omitted `S+` would read as "there
+is no S+ band". `share` is 0–1 and sums to 1 whenever `sites > 0`.
+
+`Cache-Control: public, max-age=300`. This is the only unauthenticated endpoint
+that aggregates the whole `scans` table, so it is the one a stranger can point a
+loop at; the numbers move slowly enough that five-minute-old counts are not
+meaningfully different from live ones.
 
 ---
 
