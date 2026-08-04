@@ -56,11 +56,9 @@ REQUIRE_TURNSTILE = "true"
 # every Plus reservation answer, so a deploy that loses this var must hide the
 # dashboard rather than publish it.
 #
-# It is empty right now because the production Clerk instance has no users:
-# there is no id to put here until someone signs in. Sign in at
-# radar.hackthe.world/account, open /admin, and the page prints the Clerk id to
-# paste here — see docs/ENGINEERING/ENV.md.
-ADMIN_CLERK_USER_IDS = ""
+# First operator verified through the production Clerk sign-in flow on
+# 2026-08-03. See docs/ENGINEERING/ENV.md.
+ADMIN_CLERK_USER_IDS = "user_3HQ63ghjmAWa30EYuWCQyrWgilg"
 
 [[d1_databases]]
 binding = "DB"

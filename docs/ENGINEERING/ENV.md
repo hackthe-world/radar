@@ -46,7 +46,7 @@ updating this file and `DEPLOYMENT.md` is how a deploy fails at 2am.
 | `REQUIRE_TURNSTILE` | `"true"` enforces Turnstile on guest scans, Plus reservations, and the sign-in gate | `"true"` | `"false"` |
 | `CLERK_PUBLISHABLE_KEY` | Clerk key the frontend ships (`pk_…`). Not secret. | Cloudflare dashboard | same |
 | `TURNSTILE_SITE_KEY` | Turnstile widget key (`0x…`). Public — the browser needs it. Served by `GET /api/catalogue`. | `wrangler.toml` | same widget or its own |
-| `ADMIN_CLERK_USER_IDS` | Comma-separated Clerk user ids that may read `GET /api/stats` and open `/admin`. | `wrangler.toml` — **empty, see below** | empty |
+| `ADMIN_CLERK_USER_IDS` | Comma-separated Clerk user ids that may read `GET /api/stats` and open `/admin`. | `wrangler.toml` — one verified operator | empty |
 
 **`ADMIN_CLERK_USER_IDS` empty means nobody.** That endpoint returns every
 product metric plus every Plus reservation answer, so a deploy that loses the
@@ -54,10 +54,10 @@ var must hide the dashboard rather than publish it. It is not a secret — it is
 list of opaque ids and it grants nothing without a valid Clerk session — so it
 lives in `wrangler.toml` and travels with the deploy.
 
-It is currently empty because the production Clerk instance has no users; there
-is no id to put in it yet. To fill it: sign in at `/account`, then open
-`/admin`. The denial page prints the signed-in account's Clerk id, ready to
-paste. Add it to `wrangler.toml` and push.
+Production contains one operator id, captured after the account completed the
+real Clerk sign-in flow and Radar returned `authenticated: true`. To add another:
+sign in at `/account`, open `/admin`, and paste the id printed by the denial page
+into `wrangler.toml`.
 
 **`TURNSTILE_SITE_KEY` and `REQUIRE_TURNSTILE` move together.** Enforcement on
 with no site key means the Worker rejects every guest scan for a missing token
@@ -134,5 +134,5 @@ Sign-in needs a Clerk development instance. Copy `.dev.vars.example` so
 - [x] `TURNSTILE_SITE_KEY` set and `REQUIRE_TURNSTILE` enabled — 2026-08-03
 - [x] Clerk's own bot protection is on (Clerk dashboard → User & Authentication → Attack protection), enabled 2026-08-03. Radar cannot gate Clerk's hosted sign-up; only Clerk can. See `docs/DECISIONS/0008`.
 - [x] Analytics live — migration `0003_analytics.sql` applied, events recording, `/admin` serving. 2026-08-03
-- [ ] Set `ADMIN_CLERK_USER_IDS` — needs one account to exist first. Sign in, open `/admin`, copy the id it prints.
+- [x] Set `ADMIN_CLERK_USER_IDS` after native Clerk/Radar account E2E — 2026-08-03
 - [ ] Create `radar-db-beta` and fill in its id

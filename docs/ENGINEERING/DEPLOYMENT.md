@@ -166,7 +166,7 @@ Once, before this is really live:
 - [x] Set `TURNSTILE_SITE_KEY`, confirm the widget renders, then flip `REQUIRE_TURNSTILE` to `"true"` — done 2026-08-03
 - [x] Clerk bot protection enabled 2026-08-03
 - [x] `npm run db:migrate` for `0003_analytics.sql`, then confirm events are recording — 2026-08-03
-- [ ] Set `ADMIN_CLERK_USER_IDS` in `wrangler.toml`. Blocked until one account exists: sign in at `/account`, open `/admin`, and the denial page prints the Clerk id to paste.
+- [x] Set `ADMIN_CLERK_USER_IDS` after native Clerk/Radar account E2E — 2026-08-03
 - [ ] Decide what happens to the Cloudflare Access application in front of `radar.hackthe.world`. While it is there the site is private — deliberately, for now.
 
 **Access and analytics are the same decision.** Nothing can be measured while
