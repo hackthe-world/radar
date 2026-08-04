@@ -14,14 +14,14 @@
     "firstAccent": "exposes.",
     "secondLine": "Fix what",
     "secondAccent": "matters.",
-    "bodyFirstLine": "RADAR scans your website across 40+ security checks",
+    "bodyFirstLine": "RADAR scans your website across 15+ security checks",
     "bodySecondLine": "and highlights risk before it's exploited.",
     "placeholder": "yourdomain.com",
     "commandName": "security-audit",
     "scanButton": "Scan site",
     "proofNoSignIn": "No login required",
     "proofFast": "Fast results",
-    "proofChecks": "40+ checks"
+    "proofChecks": "15+ checks"
   },
   "terminal": {
     "title": "RADAR",
