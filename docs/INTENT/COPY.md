@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-02
+updated: 2026-08-04
 owner: product
 ---
 
@@ -35,15 +35,9 @@ What does **not** change between registers:
   `scoring.ts` must say *N* too. A rounder, larger number is the exact
   overclaiming this product exists to point at in other people's sites.
 
-> **Known open divergence — the hero says "40+ security checks". Radar runs 18**
-> (12 scored, 6 reported without points). The owner set this figure on
-> 2026-08-03 and it is theirs to set; it is recorded here rather than quietly
-> tolerated so nobody "fixes" it back without knowing it was deliberate.
->
-> The way to close it is to add checks until the number is true, not to leave it
-> standing. Until then, do not repeat "40+" anywhere new — not in findings, not
-> in error copy, not in meta descriptions. One marketing claim the owner owns is
-> a decision; the same number restated across the product is a pattern.
+> **Customer-facing count — use "15+ checks".** Radar currently runs 18 checks
+> (12 scored, 6 reported without points), so the conservative marketing claim is
+> true without making the landing page depend on the exact catalogue length.
 >
 > `security-audit` in the terminal mock is a stylised command string, not a
 > product term. The approved term is still **scan** everywhere it is prose.
