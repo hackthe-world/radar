@@ -11,3 +11,4 @@ dist/
 .idea/
 coverage/
 backend/src/worker-configuration.d.ts
+.gstack/
