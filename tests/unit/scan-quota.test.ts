@@ -1,17 +1,22 @@
 /**
- * Who scans without spending quota.
+ * What an operator gets, and — mostly — who does not get it.
  *
- * `skipsDailyLimit` is the whole answer, extracted from `postScan` so it can be
- * asked without a database, a Clerk session or a running Worker. The cases that
- * matter here are the ones where it must say **no**: a misconfigured deploy, a
- * stranger, a guest, a near-miss token. Anything that opens the unmetered path
- * to someone who is not the operator is the bug this file exists to catch.
+ * Two predicates decide every operator privilege: `skipsDailyLimit` for the
+ * unmetered scan path and `effectivePlan` for what a caller may see and keep.
+ * Both are pure, so they can be asked without a database, a Clerk session or a
+ * running Worker.
+ *
+ * The cases that matter here are the ones where they must say **no**: a
+ * misconfigured deploy, a stranger, a guest, a near-miss token. Anything that
+ * opens these paths to someone who is not the operator is the bug this file
+ * exists to catch.
  */
 
 import { describe, expect, it } from 'vitest';
 
-import type { Actor } from '../../backend/src/auth.js';
+import { effectivePlan, type Actor } from '../../backend/src/auth.js';
 import type { Env } from '../../backend/src/env.js';
+import { capabilitiesFor } from '../../backend/src/plans.js';
 import { skipsDailyLimit } from '../../backend/src/routes/scan.js';
 
 const OPERATOR = 'user_3HQ63ghjmAWa30EYuWCQyrWgilg';
@@ -114,5 +119,39 @@ describe('skipsDailyLimit — the two paths are independent', () => {
   it('does not let a bad header revoke an operator', () => {
     const env = buildEnv({ ADMIN_CLERK_USER_IDS: OPERATOR, QUOTA_BYPASS_TOKEN: 'let-me-in' });
     expect(skipsDailyLimit(env, signedIn(OPERATOR), request({ 'X-Radar-Quota-Bypass': 'wrong' }))).toBe(true);
+  });
+});
+
+describe('effectivePlan — served at, not held', () => {
+  it('serves an operator at the top tier', () => {
+    const env = buildEnv({ ADMIN_CLERK_USER_IDS: OPERATOR });
+    expect(effectivePlan(env, signedIn(OPERATOR))).toBe('team');
+  });
+
+  it('leaves everyone else on the plan they hold', () => {
+    const env = buildEnv({ ADMIN_CLERK_USER_IDS: OPERATOR });
+    expect(effectivePlan(env, signedIn('user_stranger'))).toBe('free');
+    expect(effectivePlan(env, GUEST)).toBe('guest');
+  });
+
+  it('does not promote anyone when the operator list is empty', () => {
+    expect(effectivePlan(buildEnv(), signedIn(OPERATOR))).toBe('free');
+  });
+
+  it('leaves the held plan untouched — analytics still see the real one', () => {
+    const env = buildEnv({ ADMIN_CLERK_USER_IDS: OPERATOR });
+    const actor = signedIn(OPERATOR);
+    effectivePlan(env, actor);
+    expect(actor.plan).toBe('free');
+  });
+
+  it('buys the operator unlimited history and permanent reports', () => {
+    // These two are what "unlimited scan history" actually means downstream:
+    // `scanHistory: null` stops the list being truncated, and
+    // `reportTtlHours: null` stops the rows expiring out from under it.
+    const served = capabilitiesFor(effectivePlan(buildEnv({ ADMIN_CLERK_USER_IDS: OPERATOR }), signedIn(OPERATOR)));
+    expect(served.scanHistory).toBeNull();
+    expect(served.reportTtlHours).toBeNull();
+    expect(served.detailedEvidence).toBe(true);
   });
 });
