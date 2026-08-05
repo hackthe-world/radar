@@ -36,7 +36,7 @@ import {
   sanitiseProps,
   visitorHash,
 } from '../../backend/src/lib/analytics.js';
-import { isAdmin } from '../../backend/src/routes/stats.js';
+import { isAdmin } from '../../backend/src/auth.js';
 
 function buildEnv(overrides: Partial<Env> = {}): Env {
   return {

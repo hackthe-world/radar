@@ -73,10 +73,21 @@ Run a scan. Works signed in or as a guest.
 }
 ```
 
-**Quota bypass (temporary).** Sending `X-Radar-Quota-Bypass: <token>` skips the
-daily limit. It exists so the product can be exercised end to end during
-prototyping without locking the operator out. `quota.bypassed` reports when it
-was used. This is removed before public launch — see
+**Scans that do not spend quota.** `quota.bypassed` is true when the daily limit
+did not apply. Two things cause it, and only one of them is temporary:
+
+| Path | Who | Lifetime |
+|---|---|---|
+| Operator identity | A Clerk user id in `ADMIN_CLERK_USER_IDS` | permanent |
+| `X-Radar-Quota-Bypass: <token>` | Anyone holding `QUOTA_BYPASS_TOKEN` | removed before public launch |
+
+The operator path is not a plan and is not purchasable — see `backend/src/plans.ts`
+for what is. It exists because judging a scoring change means running the scanner
+across a lot of sites in one sitting, and the daily limit was written to bound
+strangers, not the person maintaining it. Both fail closed: an unset var and an
+unset secret each mean nobody.
+
+The header path is removed before public launch — see
 `docs/DECISIONS/0007-temporary-quota-bypass.md`.
 
 Takes anywhere from ~50ms to 12 seconds depending on how far the target is from
@@ -242,7 +253,7 @@ how the homepage knows how many scans are left before sign-in.
     "detailedEvidence": false, "remediationGuidance": false,
     "advancedDiscovery": false, "exports": false
   },
-  "quota": { "used": 2, "limit": 10, "remaining": 8, "resetsAt": 1784995200 },
+  "quota": { "used": 2, "limit": 10, "remaining": 8, "resetsAt": 1784995200, "unmetered": false },
   "recentScans": [{ "id": "…", "targetHost": "example.com", "score": 83, "grade": "B", "createdAt": 1784900000, "expiresAt": 1785000000 }],
   "savedSites": [{ "id": "…", "host": "example.com", "label": null, "createdAt": 1784000000 }]
 }
@@ -250,6 +261,12 @@ how the homepage knows how many scans are left before sign-in.
 
 Drive the UI from `capabilities`, not from the plan name. When Plus limits
 change, the frontend needs no edit.
+
+`quota.unmetered` is true for an operator, whose daily limit does not apply.
+`used` still counts up — the scans happened — but the count has no consequence,
+so render the allowance as unlimited rather than as a number counting to zero.
+Distinct from `quota.bypassed` on `POST /api/scan`, which describes one request;
+this describes standing.
 
 ---
 

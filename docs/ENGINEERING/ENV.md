@@ -54,7 +54,7 @@ updating this file and `DEPLOYMENT.md` is how a deploy fails at 2am.
 | `REQUIRE_TURNSTILE` | `"true"` enforces Turnstile on guest scans, Plus reservations, and the sign-in gate | `"true"` | `"false"` until a staging widget exists | `"false"` |
 | `CLERK_PUBLISHABLE_KEY` | Clerk key the frontend ships (`pk_…`). Not secret. | Cloudflare dashboard | same, per environment | same |
 | `TURNSTILE_SITE_KEY` | Turnstile widget key (`0x…`). Public — the browser needs it. Served by `GET /api/catalogue`. | `wrangler.toml` | unset until a widget lists `staging.radar.hackthe.world` | same widget or its own |
-| `ADMIN_CLERK_USER_IDS` | Comma-separated Clerk user ids that may read `GET /api/stats` and open `/admin`. | `wrangler.toml` — one verified operator | same operator | empty |
+| `ADMIN_CLERK_USER_IDS` | Comma-separated Clerk user ids that may read `GET /api/stats`, open `/admin`, and scan without spending quota. | `wrangler.toml` — one verified operator | same operator | empty |
 
 A Turnstile site key is bound to the hostnames listed on its widget. Reusing
 production's key on staging fails every challenge, which is why staging ships
@@ -128,7 +128,7 @@ Radar fails closed on missing configuration. None of these degrade silently.
 | `TURNSTILE_SITE_KEY` while `REQUIRE_TURNSTILE="false"` | No widget renders, nothing is enforced. This is the safe default for an unconfigured environment; production is currently enabled. |
 | `QUOTA_BYPASS_TOKEN` | The bypass is inert. Deleting this secret is how you turn the bypass off. |
 | `SELF` | Scanning `radar.hackthe.world` reports a 522 error page instead of the real site. Every other target is fine. |
-| `ADMIN_CLERK_USER_IDS` | `/api/stats` → 404 for everyone and `/admin` shows its denial page. Nothing else is affected; events keep recording. Fails closed on purpose. |
+| `ADMIN_CLERK_USER_IDS` | `/api/stats` → 404 for everyone, `/admin` shows its denial page, and the operator is metered like any other account. Nothing else is affected; events keep recording. Fails closed on purpose. |
 | `EMAIL` | New Plus reservations are still stored and visible in `/admin`, but no notification email is sent. The Worker logs `plus_reservation_email_unavailable`. |
 | `DB` unreachable | `/api/health` → 503. Analytics degrade silently — events are dropped with a warning log and no request fails because of it. |
 

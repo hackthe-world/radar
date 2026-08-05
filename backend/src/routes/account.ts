@@ -9,6 +9,7 @@
  * product stops being one.
  */
 
+import { isAdmin } from '../auth.js';
 import { readQuota, subjectKey } from '../data/quota.js';
 import { listSavedSites } from '../data/saved-sites.js';
 import { listScansForUser } from '../data/scans.js';
@@ -23,7 +24,16 @@ export async function getMe(context: RequestContext): Promise<Response> {
   const { request, env, actor, now } = context;
   const capabilities = capabilitiesFor(actor.plan);
   const key = subjectKey({ userId: actor.user?.id ?? null, ip: clientIp(request) });
-  const quota = await readQuota(env.DB, key, actor.plan, now);
+  const read = await readQuota(env.DB, key, actor.plan, now);
+
+  // `used` still counts up for an operator — the scans happened and the row is
+  // real. What `unmetered` says is that the count has no consequence, which is
+  // why it is reported rather than faked: a dashboard showing "0 remaining" next
+  // to a scan form that works is a bug report waiting to be filed.
+  //
+  // Distinct from `quota.bypassed` on POST /api/scan, which is about one
+  // request. This is about standing.
+  const quota = { ...read, unmetered: isAdmin(env, actor) };
 
   if (actor.user === null) {
     return json({

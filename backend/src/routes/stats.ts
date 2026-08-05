@@ -17,8 +17,7 @@
 
 import { readStats, RETENTION_DAYS } from '../data/events.js';
 import { readGradeDistribution } from '../data/scans.js';
-import type { Env } from '../env.js';
-import type { Actor } from '../auth.js';
+import { isAdmin } from '../auth.js';
 import { notFound } from '../lib/errors.js';
 import { json } from '../lib/http.js';
 import { parsePositiveInt } from '../lib/validate.js';
@@ -27,30 +26,6 @@ import type { RequestContext } from '../router.js';
 /** Furthest back a query may reach. Beyond retention there is nothing to read. */
 const MAX_DAYS = RETENTION_DAYS;
 const DEFAULT_DAYS = 30;
-
-/**
- * Is this caller an operator?
- *
- * Membership is a comma-separated list of **Clerk user ids** in the
- * `ADMIN_CLERK_USER_IDS` var. Not a bearer token, because a token in a var is a
- * password that gets pasted into a terminal and lives in shell history; not the
- * `plan` column, because 'team' is a product tier that will one day belong to a
- * customer. The Clerk id is stable, is already the identity everywhere else in
- * Radar, and revoking access is deleting eleven characters from wrangler.toml.
- *
- * An empty list means nobody, including during a misconfigured deploy. Failing
- * closed is the only sane default for the endpoint that reads every metric.
- */
-export function isAdmin(env: Env, actor: Actor): boolean {
-  const configured = (env.ADMIN_CLERK_USER_IDS ?? '')
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
-
-  if (configured.length === 0) return false;
-  if (actor.user === null) return false;
-  return configured.includes(actor.user.clerkUserId);
-}
 
 export async function getStats(context: RequestContext): Promise<Response> {
   // 404, not 403.
