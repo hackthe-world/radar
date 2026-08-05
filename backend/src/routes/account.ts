@@ -9,7 +9,7 @@
  * product stops being one.
  */
 
-import { isAdmin } from '../auth.js';
+import { effectivePlan, isAdmin } from '../auth.js';
 import { readQuota, subjectKey } from '../data/quota.js';
 import { listSavedSites } from '../data/saved-sites.js';
 import { listScansForUser } from '../data/scans.js';
@@ -22,9 +22,11 @@ const UNLIMITED_HISTORY_PAGE = 50;
 
 export async function getMe(context: RequestContext): Promise<Response> {
   const { request, env, actor, now } = context;
-  const capabilities = capabilitiesFor(actor.plan);
+  // Served-at, not held. An operator reads their account at the top tier.
+  const plan = effectivePlan(env, actor);
+  const capabilities = capabilitiesFor(plan);
   const key = subjectKey({ userId: actor.user?.id ?? null, ip: clientIp(request) });
-  const read = await readQuota(env.DB, key, actor.plan, now);
+  const read = await readQuota(env.DB, key, plan, now);
 
   // `used` still counts up for an operator — the scans happened and the row is
   // real. What `unmetered` says is that the count has no consequence, which is

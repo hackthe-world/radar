@@ -6,7 +6,7 @@
  * POST /api/scans/claim — attach guest scans to the signed-in account
  */
 
-import { isAdmin, requireUser, type Actor } from '../auth.js';
+import { effectivePlan, isAdmin, requireUser, type Actor } from '../auth.js';
 import { consumeQuota, readQuota, refundQuota, subjectKey } from '../data/quota.js';
 import { claimScansForUser, findScan, insertScan } from '../data/scans.js';
 import { selfHost, type Env } from '../env.js';
@@ -143,10 +143,14 @@ export async function postScan(context: RequestContext): Promise<Response> {
     throw new ApiError('scan_failed', 'The scan could not be completed. Please try again.', { internal: cause });
   }
 
+  // Served-at, not held: this decides the report's retention, and an operator's
+  // scans are kept permanently so a week-old comparison is still there to make.
+  const servedPlan = effectivePlan(env, actor);
+
   const stored = await insertScan(env.DB, {
     report,
     userId: actor.user?.id ?? null,
-    plan: actor.plan,
+    plan: servedPlan,
     now: Math.floor(now.getTime() / 1000),
   });
 
@@ -180,7 +184,7 @@ export async function postScan(context: RequestContext): Promise<Response> {
 
   return json(
     {
-      report: redactForPlan(report, actor.plan),
+      report: redactForPlan(report, servedPlan),
       reportUrl: `${env.PUBLIC_BASE_URL}/scan/${report.id}`,
       expiresAt: stored.expiresAt,
       quota: {
@@ -222,7 +226,7 @@ export async function getScan(context: RequestContext): Promise<Response> {
   // varies by plan is how much of the report comes back, not whether it does.
   // A scan that belongs to an account is read at that account's plan when its
   // owner is asking, so an upgrade retroactively reveals detail.
-  const viewerPlan = scan.userId !== null && scan.userId === actor.user?.id ? actor.plan : 'guest';
+  const viewerPlan = scan.userId !== null && scan.userId === actor.user?.id ? effectivePlan(env, actor) : 'guest';
   const isOwner = scan.userId !== null && scan.userId === actor.user?.id;
 
   // The north star in docs/INTENT/METRICS.md is "scans that produce a shared or

@@ -114,3 +114,24 @@ export function isAdmin(env: Env, actor: Actor): boolean {
   if (actor.user === null) return false;
   return configured.includes(actor.user.clerkUserId);
 }
+
+/**
+ * The plan an actor is *served at*, which is not always the plan they hold.
+ *
+ * An operator is served at the top tier: unlimited scan history, reports that
+ * never expire, and unredacted evidence. That is not a gift, it is the job —
+ * you cannot tell whether a scoring change was an improvement while the tool
+ * hides half the evidence from you and deletes last week's results.
+ *
+ * `actor.plan` remains the *held* plan and is what analytics record, so an
+ * operator still appears in the funnel as whatever they actually signed up as.
+ * Read this when deciding what a caller may see; read `actor.plan` when
+ * describing who they are.
+ *
+ * Returning an existing tier rather than inventing an `operator` plan is
+ * deliberate: `plans.ts` stays the single source of truth for capabilities, and
+ * nothing here can drift away from it.
+ */
+export function effectivePlan(env: Env, actor: Actor): Plan {
+  return isAdmin(env, actor) ? 'team' : actor.plan;
+}
