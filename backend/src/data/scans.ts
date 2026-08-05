@@ -8,7 +8,7 @@
  */
 
 import { capabilitiesFor, type Plan } from '../plans.js';
-import type { Grade, ScanReport } from '../scanner/types.js';
+import type { Grade, ScanOutcome, ScanReport } from '../scanner/types.js';
 
 export interface StoredScan {
   id: string;
@@ -30,6 +30,8 @@ export interface ScanListItem {
   grade: string;
   createdAt: number;
   expiresAt: number | null;
+  /** `unscannable` rows carry a score, but it describes a bot wall. Do not show it. */
+  outcome: ScanOutcome;
 }
 
 /** Expiry for a report created now under `plan`. `null` = permanent. */
@@ -47,8 +49,8 @@ export async function insertScan(
 
   await db
     .prepare(
-      `INSERT INTO scans (id, user_id, target_host, target_url, score, grade, engine_version, report_json, created_at, expires_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+      `INSERT INTO scans (id, user_id, target_host, target_url, score, grade, engine_version, report_json, created_at, expires_at, outcome)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
     )
     .bind(
       report.id,
@@ -61,6 +63,7 @@ export async function insertScan(
       JSON.stringify(report),
       now,
       expiresAt,
+      report.outcome,
     )
     .run();
 
@@ -141,14 +144,22 @@ export async function listScansForUser(
 ): Promise<ScanListItem[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, target_host, score, grade, created_at, expires_at
+      `SELECT id, target_host, score, grade, created_at, expires_at, outcome
        FROM scans
        WHERE user_id = ?1 AND (expires_at IS NULL OR expires_at > ?2)
        ORDER BY created_at DESC
        LIMIT ?3`,
     )
     .bind(userId, now, limit)
-    .all<{ id: string; target_host: string; score: number; grade: string; created_at: number; expires_at: number | null }>();
+    .all<{
+      id: string;
+      target_host: string;
+      score: number;
+      grade: string;
+      created_at: number;
+      expires_at: number | null;
+      outcome: string;
+    }>();
 
   return results.map((row) => ({
     id: row.id,
@@ -157,6 +168,7 @@ export async function listScansForUser(
     grade: row.grade,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
+    outcome: row.outcome === 'unscannable' ? 'unscannable' : 'graded',
   }));
 }
 
@@ -226,9 +238,13 @@ export function shapeGradeDistribution(rows: ReadonlyArray<{ grade: string; tota
 export async function readGradeDistribution(db: D1Database): Promise<GradeDistribution> {
   const { results } = await db
     .prepare(
+      // The outcome filter sits *inside* the window, before ROW_NUMBER runs, so
+      // a host whose latest scan hit a bot wall falls back to its most recent
+      // real grade rather than dropping off the ladder entirely.
       `SELECT grade, COUNT(*) AS total FROM (
          SELECT grade, ROW_NUMBER() OVER (PARTITION BY target_host ORDER BY created_at DESC, rowid DESC) AS recency
            FROM scans
+          WHERE outcome = 'graded'
        ) WHERE recency = 1
        GROUP BY grade`,
     )

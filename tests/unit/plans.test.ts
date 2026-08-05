@@ -25,6 +25,8 @@ function buildReport(): ScanReport {
     target: { input: 'example.com', url: 'https://example.com/', host: 'example.com', finalUrl: 'https://example.com/' },
     scannedAt: '2026-01-01T00:00:00.000Z',
     durationMs: 10,
+    outcome: 'graded',
+    unscannableReason: null,
     score: scoreFindings(findings),
     summary: summarise(findings),
     findings,

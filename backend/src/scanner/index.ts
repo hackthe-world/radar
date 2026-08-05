@@ -6,7 +6,7 @@
  */
 
 import { collect } from './collect.js';
-import type { ScanContext } from './context.js';
+import { unscannableReason, type ScanContext } from './context.js';
 import { checkContentTypeOptions, checkClickjacking, checkPermissionsPolicy, checkReferrerPolicy, checkXssProtection } from './checks/headers.js';
 import { checkCookies } from './checks/cookies.js';
 import { checkCors } from './checks/cors.js';
@@ -62,6 +62,8 @@ export async function runScan(
   const startedAt = Date.now();
   const context = await collect(target, transport);
   const findings = runChecks(context);
+  // A grade is a claim about a site. Radar makes none when it never saw one.
+  const reason = unscannableReason(context.https);
 
   return {
     id: generateId(),
@@ -74,6 +76,8 @@ export async function runScan(
     },
     scannedAt: now.toISOString(),
     durationMs: Date.now() - startedAt,
+    outcome: reason === null ? 'graded' : 'unscannable',
+    unscannableReason: reason,
     score: scoreFindings(findings),
     summary: summarise(findings),
     findings,

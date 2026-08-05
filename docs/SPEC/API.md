@@ -129,6 +129,8 @@ run a fresh scan", not as a 404.
   "target": { "input": "example.com", "url": "https://example.com/", "host": "example.com", "finalUrl": "https://example.com/" },
   "scannedAt": "2026-07-31T23:59:00.000Z",
   "durationMs": 3421,
+  "outcome": "graded",             // or "unscannable" — see below
+  "unscannableReason": null,       // "unreachable" | "no_page_served"
   "score": { "base": 78, "baseMax": 100, "bonus": 5, "bonusMax": 5, "total": 83, "max": 105, "grade": "B" },
   "summary": { "passed": 9, "warnings": 2, "failed": 2, "informational": 5 },
   "findings": [ /* Finding[] — see below */ ],
@@ -141,6 +143,25 @@ run a fresh scan", not as a 404.
   "limits": { "plan": "guest", "detailedEvidence": false, "remediationGuidance": false, "evidenceWithheld": 7 }
 }
 ```
+
+### `outcome` — when there is no grade
+
+**Branch on `outcome`, never on the score.** A grade is a claim about a website,
+and Radar makes none when it never received one. `outcome` is `unscannable`
+when nothing answered over HTTPS (`unreachable`), or when the response was not a
+page (`no_page_served`: any status other than 200, or a 200 with an empty body).
+
+That second case is common. `www.amazon.com` answers Radar with HTTP 202 and
+zero bytes — CloudFront bot mitigation — and Cloudflare, Akamai and PerimeterX
+all have an equivalent. Radar used to grade the stub 44/105 F.
+
+An unscannable report **still carries `findings`, `score` and `grade`**. The
+findings honestly describe the response that came back and are what makes a scan
+debuggable; the score satisfies a `NOT NULL` column. Neither describes the
+website. Clients must render an unscannable report with **no grade, no summary
+tallies, and no score card or share actions** — the card carries only a score
+and a grade, so any on-page warning is stripped off the moment the image
+travels. See `docs/DECISIONS/0010-no-grade-without-a-page.md`.
 
 ### Finding
 
@@ -254,7 +275,7 @@ how the homepage knows how many scans are left before sign-in.
     "advancedDiscovery": false, "exports": false
   },
   "quota": { "used": 2, "limit": 10, "remaining": 8, "resetsAt": 1784995200, "unmetered": false },
-  "recentScans": [{ "id": "…", "targetHost": "example.com", "score": 83, "grade": "B", "createdAt": 1784900000, "expiresAt": 1785000000 }],
+  "recentScans": [{ "id": "…", "targetHost": "example.com", "score": 83, "grade": "B", "outcome": "graded", "createdAt": 1784900000, "expiresAt": 1785000000 }],
   "savedSites": [{ "id": "…", "host": "example.com", "label": null, "createdAt": 1784000000 }]
 }
 ```
