@@ -6,10 +6,10 @@
  * POST /api/scans/claim — attach guest scans to the signed-in account
  */
 
-import { requireUser } from '../auth.js';
+import { isAdmin, requireUser, type Actor } from '../auth.js';
 import { consumeQuota, readQuota, refundQuota, subjectKey } from '../data/quota.js';
 import { claimScansForUser, findScan, insertScan } from '../data/scans.js';
-import { selfHost } from '../env.js';
+import { selfHost, type Env } from '../env.js';
 import { ApiError, toApiError } from '../lib/errors.js';
 import { clientIp, json, readJsonObject } from '../lib/http.js';
 import { track } from '../track.js';
@@ -32,10 +32,10 @@ import { verifyTurnstile } from '../lib/turnstile.js';
  */
 const QUOTA_BYPASS_HEADER = 'X-Radar-Quota-Bypass';
 
-function bypassesQuota(context: RequestContext): boolean {
-  const configured = context.env.QUOTA_BYPASS_TOKEN;
+function presentsBypassToken(env: Env, request: Request): boolean {
+  const configured = env.QUOTA_BYPASS_TOKEN;
   if (configured === undefined || configured === '') return false;
-  const presented = context.request.headers.get(QUOTA_BYPASS_HEADER);
+  const presented = request.headers.get(QUOTA_BYPASS_HEADER);
   if (presented === null || presented.length !== configured.length) return false;
   // Constant-time: this guards a limit, and a length-and-prefix oracle would
   // let someone recover the token a character at a time.
@@ -44,6 +44,29 @@ function bypassesQuota(context: RequestContext): boolean {
     diff |= configured.charCodeAt(i) ^ presented.charCodeAt(i);
   }
   return diff === 0;
+}
+
+/**
+ * Does this caller scan without spending quota?
+ *
+ * Two ways in, and they are deliberately different in kind:
+ *
+ * - **Operator.** An identity in `ADMIN_CLERK_USER_IDS`, proven by a verified
+ *   Clerk session. Unmetered because the person who has to scan a hundred sites
+ *   to tell whether a scoring change was an improvement is the same person the
+ *   daily limit was written to protect the product *from* strangers with. It is
+ *   not a plan and it is not for sale — see `plans.ts` for what is.
+ * - **Bypass token.** A shared secret in a header, for driving the product
+ *   during development without a Clerk session at all. Temporary, and gated on
+ *   a secret that production need not set. See DECISIONS/0007.
+ *
+ * Both fail closed: an unset var and an unset secret each mean "nobody", so a
+ * deploy that loses its configuration meters everyone rather than freeing them.
+ * Order matters only for cost — `isAdmin` is a string compare on an already
+ * resolved actor, so it is the cheaper question and goes first.
+ */
+export function skipsDailyLimit(env: Env, actor: Actor, request: Request): boolean {
+  return isAdmin(env, actor) || presentsBypassToken(env, request);
 }
 
 /** Route same-host requests through the SELF binding so Radar can scan itself. */
@@ -85,7 +108,7 @@ export async function postScan(context: RequestContext): Promise<Response> {
     }
 
     const key = subjectKey({ userId: actor.user?.id ?? null, ip });
-    const skipQuota = bypassesQuota(context);
+    const skipQuota = skipsDailyLimit(env, actor, request);
     const state = skipQuota
       ? await readQuota(env.DB, key, actor.plan, now)
       : await consumeQuota(env.DB, key, actor.plan, now);

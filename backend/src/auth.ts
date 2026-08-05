@@ -86,3 +86,31 @@ export function requireUser(actor: Actor): UserRow {
   if (actor.user === null) throw unauthorized();
   return actor.user;
 }
+
+/**
+ * Is this caller an operator?
+ *
+ * Membership is a comma-separated list of **Clerk user ids** in the
+ * `ADMIN_CLERK_USER_IDS` var. Not a bearer token, because a token in a var is a
+ * password that gets pasted into a terminal and lives in shell history; not the
+ * `plan` column, because 'team' is a product tier that will one day belong to a
+ * customer. The Clerk id is stable, is already the identity everywhere else in
+ * Radar, and revoking access is deleting eleven characters from wrangler.toml.
+ *
+ * An empty list means nobody, including during a misconfigured deploy. Failing
+ * closed is the only sane default for a predicate that opens both the operator
+ * dashboard and the unmetered scan path.
+ *
+ * This lives in `auth.ts` rather than beside its first caller because it is a
+ * question about identity, and it is now asked by two unrelated routes.
+ */
+export function isAdmin(env: Env, actor: Actor): boolean {
+  const configured = (env.ADMIN_CLERK_USER_IDS ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+
+  if (configured.length === 0) return false;
+  if (actor.user === null) return false;
+  return configured.includes(actor.user.clerkUserId);
+}

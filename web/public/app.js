@@ -1216,10 +1216,14 @@ async function accountPage() {
 
 function renderAccount(account) {
   const quota = account.quota || { remaining: 0, limit: 0, used: 0 };
+  // An operator's daily limit does not apply, so the number that matters is not
+  // "how many left" — there is no bottom to count towards.
+  const remainingLabel = quota.unmetered ? "&#8734;" : String(quota.remaining);
+  const remainingCaption = quota.unmetered ? "Scans today (unmetered)" : "Scans remaining today";
   main.innerHTML = `<section class="page-shell"><div class="container">
     <div class="page-header"><div><p class="section-kicker">Radar account</p><h1>${escapeHtml(accountDisplayName(account.user))}</h1><p>Your scan allowance, recent audits, and saved websites.</p></div><button class="button button-quiet" id="clerk-sign-out" type="button">Sign out</button></div>
     <div class="account-grid">
-      <aside class="card"><p class="section-kicker">Current plan</p><h2>${escapeHtml(account.plan)}</h2><div class="metric-grid"><div class="metric"><strong>${quota.remaining}</strong><span>Scans remaining today</span></div><div class="metric"><strong>${account.capabilities.savedSites}</strong><span>Saved website limit</span></div></div><a class="button" href="/plus" data-link>Reserve Plus early access</a></aside>
+      <aside class="card"><p class="section-kicker">Current plan</p><h2>${escapeHtml(account.plan)}</h2><div class="metric-grid"><div class="metric"><strong>${remainingLabel}</strong><span>${remainingCaption}</span></div><div class="metric"><strong>${account.capabilities.savedSites}</strong><span>Saved website limit</span></div></div><a class="button" href="/plus" data-link>Reserve Plus early access</a></aside>
       <div>
         <p class="section-kicker">Recent audits</p>
         <div class="data-list">${account.recentScans?.length ? account.recentScans.map((scan) => `<div class="data-row"><span><strong>${escapeHtml(scan.targetHost)}</strong><small>Grade ${escapeHtml(scan.grade)} · ${escapeHtml(formatDate(scan.createdAt))}</small></span><a href="/scan/${encodeURIComponent(scan.id)}" data-link>Open audit</a></div>`).join("") : `<div class="empty-panel">No audits yet.</div>`}</div>
