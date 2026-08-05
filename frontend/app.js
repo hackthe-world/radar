@@ -1128,24 +1128,56 @@ function bindShareBlock(payload) {
   });
 }
 
+/**
+ * What to say when there is no grade.
+ *
+ * A grade is a claim about a website. Radar makes none when it never received
+ * one, so this copy has to explain an absence without reading as a failure of
+ * the website *or* of Radar — in the common case the site is simply refusing to
+ * talk to a scanner, which is a defensible thing for it to do.
+ */
+const unscannableCopy = {
+  unreachable: {
+    headline: "Radar could not reach this website",
+    body: "Nothing answered over HTTPS, so there was no page to examine. There is nothing here to grade.",
+  },
+  no_page_served: {
+    headline: "This website did not serve Radar a page",
+    body: "It answered with something other than a homepage — usually bot protection, sometimes a missing or misconfigured root. Everything below describes that response, not the website, which is why there is no grade and no score card.",
+  },
+};
+
 function renderReport(payload) {
   const { report, createdAt, expiresAt, permanent } = payload;
   document.title = `RADAR | ${report.target.host} security audit`;
   const categories = [...new Set(report.findings.map((finding) => finding.category))];
   const notes = report.meta?.notes || [];
+  // Branch on `outcome`, never on the score: an unscannable report still carries
+  // one, and it describes a bot wall.
+  const unscannable = report.outcome === "unscannable";
+  const reason = unscannableCopy[report.unscannableReason] || unscannableCopy.no_page_served;
   main.innerHTML = `<section class="page-shell"><div class="container">
     <div class="report-hero">
-      <div class="report-target"><p class="section-kicker">Website security audit</p><h1>${escapeHtml(report.target.host)}</h1><div class="report-meta"><span>Score ${report.score.total}/${report.score.max}</span><span>Scanned ${escapeHtml(formatDate(createdAt || Date.parse(report.scannedAt) / 1000))}</span><span>${Math.round(report.durationMs / 100) / 10}s</span></div></div>
-      <div class="report-grade"><strong>${escapeHtml(report.score.grade)}</strong><span>${report.score.total} / ${report.score.max}</span></div>
+      <div class="report-target"><p class="section-kicker">Website security audit</p><h1>${escapeHtml(report.target.host)}</h1><div class="report-meta"><span>${unscannable ? "Not graded" : `Score ${report.score.total}/${report.score.max}`}</span><span>Scanned ${escapeHtml(formatDate(createdAt || Date.parse(report.scannedAt) / 1000))}</span><span>${Math.round(report.durationMs / 100) / 10}s</span></div></div>
+      ${
+        unscannable
+          ? `<div class="report-grade report-grade-none"><strong>&mdash;</strong><span>No grade</span></div>`
+          : `<div class="report-grade"><strong>${escapeHtml(report.score.grade)}</strong><span>${report.score.total} / ${report.score.max}</span></div>`
+      }
     </div>
+    ${unscannable ? `<div class="notice notice-danger"><strong>${escapeHtml(reason.headline)}</strong><br>${escapeHtml(reason.body)}</div>` : ""}
     <div class="notice">${permanent || !expiresAt ? "This audit link is permanent." : `This audit link expires ${escapeHtml(formatDate(expiresAt))}. ${report.limits.plan === "guest" ? "Create a free account for a 48-hour link." : ""}`}</div>
     ${notes.map((note) => `<div class="notice notice-danger">${escapeHtml(note)}</div>`).join("")}
-    <div class="report-summary">
+    ${
+      unscannable
+        ? ""
+        : `<div class="report-summary">
       <div class="summary-stat"><strong>${report.summary.passed}</strong><span>Passed</span></div>
       <div class="summary-stat"><strong>${report.summary.warnings}</strong><span>Warnings</span></div>
       <div class="summary-stat"><strong>${report.summary.failed}</strong><span>Failed</span></div>
       <div class="summary-stat"><strong>${report.summary.informational}</strong><span>Informational</span></div>
-    </div>
+    </div>`
+    }
     <div class="filters" aria-label="Finding filters">
       <button class="filter" type="button" data-category="all" aria-pressed="true">All findings</button>
       ${categories.map((category) => `<button class="filter" type="button" data-category="${escapeHtml(category)}" aria-pressed="false">${escapeHtml(categoryNames[category] || category)}</button>`).join("")}
@@ -1159,11 +1191,14 @@ function renderReport(payload) {
       <article class="card"><h3>Response</h3><p>HTTP status: ${escapeHtml(report.meta.httpStatus ?? "Unknown")}<br>Final URL: ${escapeHtml(report.target.finalUrl || report.target.url)}</p></article>
       <article class="card"><h3>Engine</h3><p>Version: ${escapeHtml(report.engineVersion)}<br>Audit ID: ${escapeHtml(report.id)}</p></article>
     </div></section>
-    ${shareBlock()}
+    ${unscannable ? "" : shareBlock()}
   </div></section>`;
   bindLinks();
   bindFilters();
-  bindShareBlock(payload);
+  // No card and no share buttons for an ungraded report. The card carries only a
+  // score and a grade, so a warning on the page would be stripped off the moment
+  // the image travelled — which is exactly how a wrong F ends up on Twitter.
+  if (!unscannable) bindShareBlock(payload);
 
   // Only counted when a prompt was genuinely rendered. An "upgrade prompt shown"
   // number that includes pages with no prompt on them makes the click-through
@@ -1226,7 +1261,7 @@ function renderAccount(account) {
       <aside class="card"><p class="section-kicker">Current plan</p><h2>${escapeHtml(account.plan)}</h2><div class="metric-grid"><div class="metric"><strong>${remainingLabel}</strong><span>${remainingCaption}</span></div><div class="metric"><strong>${account.capabilities.savedSites}</strong><span>Saved website limit</span></div></div><a class="button" href="/plus" data-link>Reserve Plus early access</a></aside>
       <div>
         <p class="section-kicker">Recent audits</p>
-        <div class="data-list">${account.recentScans?.length ? account.recentScans.map((scan) => `<div class="data-row"><span><strong>${escapeHtml(scan.targetHost)}</strong><small>Grade ${escapeHtml(scan.grade)} · ${escapeHtml(formatDate(scan.createdAt))}</small></span><a href="/scan/${encodeURIComponent(scan.id)}" data-link>Open audit</a></div>`).join("") : `<div class="empty-panel">No audits yet.</div>`}</div>
+        <div class="data-list">${account.recentScans?.length ? account.recentScans.map((scan) => `<div class="data-row"><span><strong>${escapeHtml(scan.targetHost)}</strong><small>${scan.outcome === "unscannable" ? "Not graded" : `Grade ${escapeHtml(scan.grade)}`} · ${escapeHtml(formatDate(scan.createdAt))}</small></span><a href="/scan/${encodeURIComponent(scan.id)}" data-link>Open audit</a></div>`).join("") : `<div class="empty-panel">No audits yet.</div>`}</div>
         <p class="section-kicker" style="margin-top:36px">Saved websites</p>
         <div class="data-list">${account.savedSites?.length ? account.savedSites.map((site) => `<div class="data-row"><span><strong>${escapeHtml(site.label || site.host)}</strong><small>${escapeHtml(site.host)}</small></span><button class="button button-danger" type="button" data-remove-site="${escapeHtml(site.id)}">Remove</button></div>`).join("") : `<div class="empty-panel">No saved websites yet.</div>`}</div>
       </div>

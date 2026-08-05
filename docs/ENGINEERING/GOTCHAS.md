@@ -22,6 +22,41 @@ nobody has stepped on yet).
 
 ---
 
+## [2026-08-05] high: Radar graded a bot wall 44/105 and said nothing
+**Cause:** `www.amazon.com` answers Radar with **HTTP 202 and an empty body** —
+CloudFront bot mitigation. The fetch *succeeded*, so the `https.reachable` guard
+added on 2026-07-31 did not fire. Every header check then failed for want of
+headers a stub never carries, and the checks that pass on an **absence** of
+evidence awarded full marks: `cookies` 15/15 and `mixed_content` 10/10, **25
+points for a response containing nothing**. `meta.notes` was empty because the
+only status warning fired on `>= 500`, so a 202 sailed straight through.
+**Fix:** `ScanReport.outcome`. A grade is a claim about a website, and Radar
+makes none when it never received one — no grade, no tallies, and no score card.
+See `DECISIONS/0010-no-grade-without-a-page.md`.
+**Note:** the wall only triggers from Cloudflare's IP ranges. From a residential
+IP the same scan gets a real 200 page, so **this cannot be reproduced with
+`wrangler dev` locally**. Use a host whose root is genuinely not a page —
+`fonts.gstatic.com` returns 404 — to exercise the path.
+
+## [2026-08-05] medium: `wrangler dev` served three-day-old code on port 8787
+**Cause:** orphaned `workerd` processes from previous sessions kept the port.
+Five stale `wrangler` supervisors were alive, the oldest from three days
+earlier, and each respawned its `workerd` child when killed alone. A new
+`wrangler dev` could not bind, so every request was answered by whichever zombie
+held the port — running old code with old vars.
+
+This is what made local dev look like it was ignoring configuration: `.dev.vars`
+appeared not to override `ENVIRONMENT`, so `http://localhost` redirect-looped to
+https. `.dev.vars` was working the whole time; nothing was reading it.
+**Fix:** kill the supervisors *before* the children, then restart.
+```bash
+# parents first — killing workerd alone just gets it respawned
+powershell -c "Get-CimInstance Win32_Process -Filter \"Name='workerd.exe'\" | Select -Expand ParentProcessId -Unique | ForEach { Stop-Process -Id \$_ -Force }"
+powershell -c "Get-Process workerd -EA SilentlyContinue | Stop-Process -Force"
+```
+**Tell in ten seconds:** `curl -s localhost:8787/api/health` — if `environment`
+is not `development`, you are talking to a zombie, not to your build.
+
 ## [2026-08-03] high: Clerk issued a session but Radar still returned 401
 **Cause:** Clerk's custom-domain session was available through
 `Clerk.session.getToken()`, but frontend API calls relied only on the browser

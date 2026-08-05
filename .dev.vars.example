@@ -20,5 +20,14 @@ CLERK_JWT_KEY=
 # scan limit while testing. Delete before public launch.
 QUOTA_BYPASS_TOKEN=local-dev-bypass
 
+# wrangler.toml's [vars] hold production values, and `wrangler dev` inherits
+# them. Without these three, ENVIRONMENT=production turns on the http→https
+# redirect and localhost becomes an infinite redirect loop, and
+# REQUIRE_TURNSTILE=true refuses every guest scan for a token no local widget
+# can mint. See docs/ENGINEERING/GOTCHAS.md.
+ENVIRONMENT=development
+REQUIRE_TURNSTILE=false
+PUBLIC_BASE_URL=http://localhost:8787
+
 # Only needed when REQUIRE_TURNSTILE="true" in wrangler.toml.
 TURNSTILE_SECRET_KEY=

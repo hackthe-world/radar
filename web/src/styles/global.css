@@ -388,6 +388,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .report-grade { display: grid; place-items: center; min-width: 170px; padding: 24px; border-left: 1px solid var(--line); }
 .report-grade strong { color: var(--acid); font: 900 4.5rem/1 var(--mono); }
 .report-grade span { margin-top: 8px; color: var(--muted); }
+/* No grade is not a bad grade. Muted, so an absence never reads as an F. */
+.report-grade-none strong { color: var(--muted); }
 .notice { margin-top: 16px; padding: 15px 18px; border-left: 3px solid var(--warn); background: #11110b; color: #dedbbd; }
 .notice-danger { border-color: var(--danger); background: #140d0d; color: #ffc2c2; }
 

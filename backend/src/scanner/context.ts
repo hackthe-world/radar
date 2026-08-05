@@ -8,7 +8,7 @@
 
 import type { HtmlFacts } from './html.js';
 import type { ScanTarget } from './target.js';
-import type { RedirectHop } from './types.js';
+import type { RedirectHop, UnscannableReason } from './types.js';
 
 export interface HttpsObservation {
   /** A response came back over https. */
@@ -63,6 +63,33 @@ export interface ScanContext {
   directoryListings: string[];
   /** Non-fatal collection problems, surfaced in `report.meta.notes`. */
   notes: string[];
+}
+
+/**
+ * Did Radar actually see the site's homepage?
+ *
+ * This exists because a scan can succeed at the HTTP level and still never
+ * observe the site. `www.amazon.com` answers Radar with **HTTP 202 and an empty
+ * body** — CloudFront bot mitigation, not a page. Every header check then fails
+ * for want of headers the stub was never going to carry, and the checks that
+ * pass on an *absence* of evidence — no cookies to misconfigure, no mixed
+ * content to find — hand out full marks for a response containing nothing.
+ * Amazon scored 44/105 and an F that described a bot wall.
+ *
+ * The same shape catches Cloudflare's `Just a moment`, Akamai and PerimeterX
+ * interstitials, and anything answering 403/429 to a scanner.
+ *
+ * A grade is a claim about a site. Radar makes no such claim when it never saw
+ * one — see `docs/DECISIONS/0010-no-grade-without-a-page.md`.
+ */
+export function unscannableReason(https: HttpsObservation): UnscannableReason | null {
+  if (!https.reachable) return 'unreachable';
+  // Anything other than a plain 200 is an interstitial, an error, or a refusal.
+  // A homepage answers 200; a bot wall answers 202, 403 or 429.
+  if (https.status !== 200) return 'no_page_served';
+  // A 200 with nothing in it is a stub. Amazon's is literally zero bytes.
+  if ((https.body ?? '').trim().length === 0) return 'no_page_served';
+  return null;
 }
 
 /** Case-insensitive header read that tolerates a missing response. */

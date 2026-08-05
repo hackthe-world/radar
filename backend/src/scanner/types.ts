@@ -87,6 +87,19 @@ export interface ScanSummary {
   informational: number;
 }
 
+/**
+ * Whether this report carries a grade.
+ *
+ * `unscannable` is not a failure of the scan — it is the scan's honest result
+ * when Radar never received the site's homepage. The findings are still present
+ * and still describe what came back; what is withheld is the claim that any of
+ * it describes the site. See `docs/DECISIONS/0010-no-grade-without-a-page.md`.
+ */
+export type ScanOutcome = 'graded' | 'unscannable';
+
+/** Why Radar could not grade a target. `null` means it could. */
+export type UnscannableReason = 'unreachable' | 'no_page_served';
+
 export interface ScanReport {
   id: string;
   engineVersion: string;
@@ -98,6 +111,15 @@ export interface ScanReport {
   };
   scannedAt: string;
   durationMs: number;
+  outcome: ScanOutcome;
+  /**
+   * Why there is no grade. Null when `outcome` is `graded`.
+   *
+   * Consumers must branch on `outcome`, never on the score: `score` stays
+   * populated so the row satisfies its NOT NULL columns and so a scan is still
+   * debuggable, but on an unscannable report it describes a bot wall.
+   */
+  unscannableReason: UnscannableReason | null;
   score: ScoreBreakdown;
   summary: ScanSummary;
   findings: Finding[];

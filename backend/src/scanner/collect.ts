@@ -124,6 +124,13 @@ async function observeDirectoryListings(directories: string[], transport: Transp
   return found;
 }
 
+/**
+ * Statuses a bot wall answers a scanner with. CloudFront uses 202, Cloudflare
+ * and Akamai 403, rate limiters 429. A 404 is a missing page, not a refusal, so
+ * it is deliberately absent.
+ */
+const BOT_PROTECTION_STATUSES = new Set([202, 401, 403, 429]);
+
 /** Run every observation for one target and return the context checks read from. */
 export async function collect(target: ScanTarget, transport: Transport = DIRECT_TRANSPORT): Promise<ScanContext> {
   const notes: string[] = [];
@@ -165,6 +172,19 @@ export async function collect(target: ScanTarget, transport: Transport = DIRECT_
   if (https.status !== null && https.status >= 500) {
     notes.push(
       `The site returned HTTP ${https.status}, so these findings describe an error page rather than the real homepage. Re-scan when the site is healthy.`,
+    );
+  } else if (https.status !== null && https.status !== 200) {
+    // Both branches mean "not a page". Only some statuses are worth naming bot
+    // protection for — calling a plain 404 a bot wall would send someone
+    // debugging the wrong thing entirely.
+    notes.push(
+      BOT_PROTECTION_STATUSES.has(https.status)
+        ? `The site answered HTTP ${https.status} rather than serving a page, which is how bot protection usually replies to a scanner. These findings describe that response, not the site.`
+        : `The site answered HTTP ${https.status} rather than serving a page, so these findings describe that response rather than the site.`,
+    );
+  } else if ((https.body ?? '').trim().length === 0) {
+    notes.push(
+      'The site returned an empty response body, so there was no page to examine. This is typically bot protection rather than a broken site.',
     );
   }
   if (https.body !== null && contentType.toLowerCase().includes('html')) {

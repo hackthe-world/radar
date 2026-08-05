@@ -89,8 +89,15 @@ Each of these is a real surface. Design them, do not let them default.
 scans, sends the link to whoever owns the site. Anyone with the link can read it;
 depth follows the *viewer's* plan.
 
-Every report ends in a **Share result** block, which is the only surface behind
-the north star. Four actions, because they are four different intentions:
+A report whose `outcome` is `unscannable` renders differently: the grade slot
+shows an em dash and "No grade" in muted grey rather than an accent colour — an
+absence must never read as an F — the summary tallies are hidden, a notice
+explains that the site served bot protection rather than a page, and **the whole
+share block is absent**. The findings still render, because they honestly
+describe the response that came back. See `DECISIONS/0010`.
+
+Every *graded* report ends in a **Share result** block, which is the only surface
+behind the north star. Four actions, because they are four different intentions:
 
 | Action | What it does |
 |---|---|
