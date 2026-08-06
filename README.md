@@ -1,4 +1,4 @@
-# Radar
+# Radar 
 
 Website security scanner. Enter a domain, get a score, a grade and findings you
 can act on. Free scan, no account needed.
