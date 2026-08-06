@@ -2,7 +2,7 @@
   "metadata": {
     "title": "Radar — find out what your site is exposing",
     "description": "Radar scans your website and shows what it is already telling strangers. Free, no sign in, results in seconds.",
-    "favicon": "https://cdn.hackthe.world/radar/assets/logo.png"
+    "favicon": "https://cdn.hackthe.world/radar/assets/logo-v2.png"
   },
   "card": {
     "url": "https://radar.hackthe.world/"
