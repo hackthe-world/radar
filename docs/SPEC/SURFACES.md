@@ -50,7 +50,7 @@ In order, per the launch plan:
 3. **Example report** — score, grade, warning count, passed checks, one expanded finding with evidence.
 4. **How it works** — enter a domain, Radar scans it, get a shareable report.
 5. **Why Radar** — catch risky configuration, understand findings, share with developers or clients.
-6. **Free vs Plus** — basic scan vs advanced discovery, monitoring, alerts, permanent reports. Frame Plus as depth, never as unlocking the basics.
+6. **Free vs Plus** — basic scan vs advanced discovery, monitoring, alerts, exports. Frame Plus as depth, never as unlocking the basics. Permanent links are not a Plus feature and must never be sold as one; they are the default everywhere.
 7. **FAQ** — scan safety, scan scope, link expiry, failed scans, certification limits, ownership verification. Order per `docs/INTENT/CONVERSION.md`.
 8. **Final CTA** — repeat the input and the scan action.
 
@@ -63,7 +63,7 @@ notice.
 - Findings arrive in report order — preserve it. Optional severity sort: `critical > high > medium > low > info`.
 - Category filters come from `finding.category`: transport, headers, csp, cookies, content, cors, disclosure.
 - `report.score.total` and `.grade` are authoritative. Never recompute from `points.earned`.
-- Expiry notice states the real time and the reason — guest 24h, free 48h, Plus permanent.
+- Expiry notice states this link's real lifetime, read from the row rather than from the viewer's plan. Owners on Plus get the control to change it in the same notice; everyone else gets the sentence alone.
 - When `limits.remediationGuidance` is false, show the fix panel **locked, not absent**. A user cannot want what they cannot see.
 
 ## States that are not the happy path

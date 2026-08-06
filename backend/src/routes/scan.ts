@@ -8,13 +8,21 @@
 
 import { effectivePlan, isAdmin, requireUser, type Actor } from '../auth.js';
 import { consumeQuota, readQuota, refundQuota, subjectKey } from '../data/quota.js';
-import { claimScansForUser, findScan, insertScan } from '../data/scans.js';
+import {
+  claimScansForUser,
+  findScan,
+  insertScan,
+  readScanOwnership,
+  setScanExpiry,
+  MAX_EXPIRY_HOURS,
+  MIN_EXPIRY_HOURS,
+} from '../data/scans.js';
 import { selfHost, type Env } from '../env.js';
 import { ApiError, toApiError } from '../lib/errors.js';
 import { clientIp, json, readJsonObject } from '../lib/http.js';
 import { track } from '../track.js';
 import { logInfo, logWarn } from '../lib/log.js';
-import { optionalString, requireString } from '../lib/validate.js';
+import { optionalString, requireNullableInt, requireString } from '../lib/validate.js';
 import { capabilitiesFor } from '../plans.js';
 import type { RequestContext } from '../router.js';
 import { runScan } from '../scanner/index.js';
@@ -143,14 +151,14 @@ export async function postScan(context: RequestContext): Promise<Response> {
     throw new ApiError('scan_failed', 'The scan could not be completed. Please try again.', { internal: cause });
   }
 
-  // Served-at, not held: this decides the report's retention, and an operator's
-  // scans are kept permanently so a week-old comparison is still there to make.
+  // Served-at, not held: this decides how much of the report comes back in the
+  // response body. It no longer decides retention — every scan is stored
+  // permanently now, on every plan.
   const servedPlan = effectivePlan(env, actor);
 
   const stored = await insertScan(env.DB, {
     report,
     userId: actor.user?.id ?? null,
-    plan: servedPlan,
     now: Math.floor(now.getTime() / 1000),
   });
 
@@ -251,8 +259,66 @@ export async function getScan(context: RequestContext): Promise<Response> {
     createdAt: scan.createdAt,
     expiresAt: scan.expiresAt,
     isOwner,
-    permanent: capabilitiesFor(viewerPlan).reportTtlHours === null,
+    // A property of this row, not of whoever is reading it. Expiry is now set
+    // per report by its owner, so asking the plan table would answer a question
+    // about the viewer when the link's own lifetime is what was asked.
+    permanent: scan.expiresAt === null,
+    // Whether to offer the control at all. Non-owners never see it, and a plan
+    // without `temporaryLinks` is told what it would buy rather than shown a
+    // control that refuses.
+    canSetExpiry: isOwner && capabilitiesFor(viewerPlan).temporaryLinks,
   });
+}
+
+/**
+ * Set or clear a report's expiry.
+ *
+ * PATCH /api/scan/:id/expiry  { "expiresInHours": 24 }   — expires in a day
+ *                             { "expiresInHours": null } — permanent again
+ *
+ * Owner only, and only a plan with `temporaryLinks` may set one. Clearing is
+ * always allowed: permanent is the default every report starts at, so restoring
+ * it can never be the thing someone has to pay for — and a plan that lapses must
+ * not strand a report on a countdown its owner can no longer stop.
+ */
+export async function patchScanExpiry(context: RequestContext): Promise<Response> {
+  const { env, params, actor, now, log } = context;
+  const user = requireUser(actor);
+  const id = params.id ?? '';
+  if (id.length === 0 || id.length > 64) {
+    throw new ApiError('not_found', 'That audit link is not valid.');
+  }
+
+  const body = await readJsonObject(context.request);
+  const hours = requireNullableInt(body, 'expiresInHours', {
+    min: MIN_EXPIRY_HOURS,
+    max: MAX_EXPIRY_HOURS,
+  });
+
+  // Read ownership before the capability check so a stranger poking at ids gets
+  // "not found" either way, rather than learning which ids exist by the
+  // difference between 404 and 403.
+  const owned = await readScanOwnership(env.DB, id);
+  if (owned === null || owned.userId !== user.id) {
+    throw new ApiError('not_found', 'That audit does not exist.');
+  }
+
+  if (hours !== null && !capabilitiesFor(effectivePlan(env, actor)).temporaryLinks) {
+    throw new ApiError(
+      'plan_required',
+      'Expiring links are part of Plus. Your audit links are permanent, which is the default on every plan.',
+      { details: { plan: actor.plan } },
+    );
+  }
+
+  const seconds = Math.floor(now.getTime() / 1000);
+  const expiresAt = hours === null ? null : seconds + hours * 3600;
+  await setScanExpiry(env.DB, id, user.id, expiresAt);
+
+  logInfo(log, 'scan_expiry_set', { scanId: id, userId: user.id, expiresAt });
+  track(context, [{ name: 'report_expiry_set', props: { plan: actor.plan, permanent: expiresAt === null } }]);
+
+  return json({ expiresAt, permanent: expiresAt === null });
 }
 
 /**

@@ -68,7 +68,7 @@ Run a scan. Works signed in or as a guest.
 {
   "report": { /* ScanReport, redacted for the caller's plan — see below */ },
   "reportUrl": "https://radar.hackthe.world/scan/k3mq7xd9",
-  "expiresAt": 1785000000,        // epoch seconds; null for Plus (permanent)
+  "expiresAt": null,              // always null — every scan is stored permanent
   "quota": { "used": 3, "limit": 5, "remaining": 2, "resetsAt": 1784995200, "bypassed": false }
 }
 ```
@@ -109,14 +109,42 @@ Fetch a stored report. Public by link — that is the shareable-report feature.
   "report": { /* ScanReport */ },
   "reportUrl": "…",
   "createdAt": 1784900000,
-  "expiresAt": 1785000000,        // null = permanent
+  "expiresAt": null,              // null = permanent, which is the default
   "isOwner": true,                // the signed-in user ran this scan
-  "permanent": false
+  "permanent": true,              // a fact about this row, not about the viewer
+  "canSetExpiry": true            // owner, on a plan with `temporaryLinks`
 }
 ```
 
 `410 report_expired` once past `expiresAt`. Render that as "this link expired,
 run a fresh scan", not as a 404.
+
+### PATCH /api/scan/:id/expiry
+
+Set or clear a report's expiry. Owner only.
+
+**Body**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `expiresInHours` | integer \| null | yes | Hours from now, 1–8760. `null` restores the link to permanent. Omitting the field is a `400`, because "no value" and "permanent" are different requests. |
+
+**200 response**
+
+```jsonc
+{ "expiresAt": 1785000000, "permanent": false }
+```
+
+Setting an expiry needs a plan with `temporaryLinks` — `402 plan_required`
+otherwise. **Clearing one never does.** Permanent is the state every report
+starts in, so restoring it cannot be the thing someone has to pay for, and a
+lapsed subscription must not strand a report on a countdown its owner can no
+longer stop.
+
+`404 not_found` when the id does not exist *or* belongs to someone else — the
+same response either way, so poking at ids does not reveal which ones are real.
+Unlike `GET`, this works on an already-expired report: the row is still there,
+and an owner who set an hour to try the feature out needs a way back.
 
 ---
 
@@ -270,12 +298,12 @@ how the homepage knows how many scans are left before sign-in.
   "plan": "free",
   "user": { "id": "…", "email": "you@example.com", "createdAt": 1784000000 },
   "capabilities": {
-    "scansPerDay": 10, "reportTtlHours": 48, "savedSites": 3, "scanHistory": 10,
+    "scansPerDay": 10, "temporaryLinks": false, "savedSites": 3, "scanHistory": 10,
     "detailedEvidence": false, "remediationGuidance": false,
     "advancedDiscovery": false, "exports": false
   },
   "quota": { "used": 2, "limit": 10, "remaining": 8, "resetsAt": 1784995200, "unmetered": false },
-  "recentScans": [{ "id": "…", "targetHost": "example.com", "score": 83, "grade": "B", "outcome": "graded", "createdAt": 1784900000, "expiresAt": 1785000000 }],
+  "recentScans": [{ "id": "…", "targetHost": "example.com", "score": 83, "grade": "B", "outcome": "graded", "createdAt": 1784900000, "expiresAt": null }],
   "savedSites": [{ "id": "…", "host": "example.com", "label": null, "createdAt": 1784000000 }]
 }
 ```

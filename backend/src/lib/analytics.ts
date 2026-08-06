@@ -42,6 +42,7 @@ export const SERVER_EVENTS = [
   'scan_blocked',
   'report_viewed',
   'report_expired_hit',
+  'report_expiry_set',
   'signin_completed',
   'site_saved',
   'plus_reserved',
@@ -73,6 +74,10 @@ export const EVENT_PROPERTIES: Record<EventName, readonly string[]> = {
   report_viewed: ['is_owner', 'plan', 'age_hours'],
   report_shared: ['method'],
   report_expired_hit: ['plan'],
+  // `permanent` distinguishes setting a countdown from cancelling one. Without
+  // it, a paid user who tries expiry once and turns it back off is
+  // indistinguishable from one who uses it constantly.
+  report_expiry_set: ['plan', 'permanent'],
   upgrade_prompt_shown: ['surface', 'reason'],
   upgrade_prompt_clicked: ['surface', 'reason'],
   signin_started: ['screen_hint', 'from_surface'],
