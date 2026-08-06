@@ -17,7 +17,7 @@ cannot trust a free score will never pay for a detailed one.
 
 1. Four plans: `guest` (no session), `free`, `plus`, `team`.
 2. Daily scan limits: 5 / 10 / 25 / 100. Enforced atomically — parallel requests must not exceed the limit.
-3. Report link expiry: 24h / 48h / permanent / permanent.
+3. Report links are permanent on every plan. `plus` and `team` may additionally *set* an expiry on a report they own, and clear it again; `guest` and `free` may not set one, and never need to clear one.
 4. Saved-site caps: 0 / 3 / 25 / 250.
 5. Scan history: none / last 10 / unlimited / unlimited.
 6. Detailed evidence and remediation guidance are Plus and above.
@@ -36,7 +36,8 @@ cannot trust a free score will never pay for a detailed one.
 
 ## Acceptance
 
-- [x] Scan limits, expiry windows and saved-site caps match the published table — `plans.test.ts`
+- [x] Scan limits, `temporaryLinks` and saved-site caps match the published table — `plans.test.ts`
+- [x] `expiresInHours` accepts 1–8760 or `null`, and rejects an absent field — `plans.test.ts`
 - [x] `remediationGuidance` and `detailedEvidence` are false for guest and free, true for plus and team — `plans.test.ts`
 - [x] Redaction never changes `score`, `summary`, or the findings list — `plans.test.ts`
 - [x] Truncated evidence is marked `truncated: true` and counted in `limits.evidenceWithheld` — `plans.test.ts`

@@ -20,7 +20,7 @@ import { postAuthChallenge } from './routes/challenge.js';
 import { postEvents } from './routes/events.js';
 import { getCatalogue, getHealth } from './routes/meta.js';
 import { plusStatus, reservePlus } from './routes/reservations.js';
-import { claimScans, getScan, postScan } from './routes/scan.js';
+import { claimScans, getScan, patchScanExpiry, postScan } from './routes/scan.js';
 import { createSite, deleteSite, listSites } from './routes/sites.js';
 import { getPublicStats, getStats } from './routes/stats.js';
 
@@ -29,6 +29,7 @@ export const router = new Router()
   .get('/api/catalogue', getCatalogue)
   .post('/api/scan', postScan)
   .get('/api/scan/:id', getScan)
+  .patch('/api/scan/:id/expiry', patchScanExpiry)
   .post('/api/scans/claim', claimScans)
   .post('/api/auth/challenge', postAuthChallenge)
   .post('/api/events', postEvents)

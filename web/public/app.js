@@ -1222,8 +1222,87 @@ const unscannableCopy = {
   },
 };
 
+/**
+ * What an owner may change a link's lifetime to.
+ *
+ * Deliberately coarse. A free-text hours box would let someone type 3, walk
+ * away, and spend the afternoon unsure whether they meant hours or days — and
+ * every report is permanent until somebody deliberately picks one of these, so
+ * the cost of getting the list slightly wrong is zero.
+ */
+const EXPIRY_CHOICES = [
+  { value: "permanent", label: "Never — keep it permanent", hours: null },
+  { value: "1", label: "In 1 hour", hours: 1 },
+  { value: "24", label: "In 24 hours", hours: 24 },
+  { value: "168", label: "In 7 days", hours: 168 },
+  { value: "720", label: "In 30 days", hours: 720 },
+];
+
+function expiryStatusText(expiresAt) {
+  return expiresAt
+    ? `This audit link stops working ${formatDate(expiresAt)}.`
+    : "This audit link is permanent.";
+}
+
+/**
+ * The link's lifetime, and the control to change it when the reader owns the
+ * report and their plan includes it.
+ *
+ * The sentence states what is true now; the select is an action menu that
+ * returns to its placeholder afterwards. That split is on purpose — a select
+ * showing the *current* setting would have to invent an answer for a link
+ * whose expiry was set before these presets existed, or set by an older one.
+ */
+function expiryNotice(payload) {
+  const status = `<span class="expiry-status">${escapeHtml(expiryStatusText(payload.expiresAt))}</span>`;
+  if (!payload.canSetExpiry) return `<div class="notice" id="expiry-notice">${status}</div>`;
+
+  return `<div class="notice notice-split" id="expiry-notice">
+    ${status}
+    <label class="expiry-control">
+      <span>Expire this link</span>
+      <select id="expiry-select">
+        <option value="" selected disabled>Choose…</option>
+        ${EXPIRY_CHOICES.map((choice) => `<option value="${escapeHtml(choice.value)}">${escapeHtml(choice.label)}</option>`).join("")}
+      </select>
+    </label>
+  </div>`;
+}
+
+function bindExpiryControl(payload) {
+  const select = document.querySelector("#expiry-select");
+  if (!select) return;
+  const status = document.querySelector("#expiry-notice .expiry-status");
+
+  select.addEventListener("change", async () => {
+    const choice = EXPIRY_CHOICES.find((item) => item.value === select.value);
+    if (!choice) return;
+    const previous = expiryStatusText(payload.expiresAt);
+    select.disabled = true;
+    status.textContent = "Saving…";
+
+    try {
+      const result = await api(`/api/scan/${encodeURIComponent(payload.report.id)}/expiry`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expiresInHours: choice.hours }),
+      });
+      payload.expiresAt = result.expiresAt;
+      status.textContent = expiryStatusText(result.expiresAt);
+    } catch (error) {
+      // Restate the lifetime that is still in force. "Something went wrong" on a
+      // control like this leaves someone unsure whether the link they just sent
+      // a client is about to die, which is the one thing they were deciding.
+      status.textContent = `${previous} That change did not save — ${error.message}`;
+    } finally {
+      select.disabled = false;
+      select.selectedIndex = 0;
+    }
+  });
+}
+
 function renderReport(payload) {
-  const { report, createdAt, expiresAt, permanent } = payload;
+  const { report, createdAt } = payload;
   document.title = `RADAR | ${report.target.host} security audit`;
   const categories = [...new Set(report.findings.map((finding) => finding.category))];
   const notes = report.meta?.notes || [];
@@ -1241,7 +1320,7 @@ function renderReport(payload) {
       }
     </div>
     ${unscannable ? `<div class="notice notice-danger"><strong>${escapeHtml(reason.headline)}</strong><br>${escapeHtml(reason.body)}</div>` : ""}
-    <div class="notice">${permanent || !expiresAt ? "This audit link is permanent." : `This audit link expires ${escapeHtml(formatDate(expiresAt))}. ${report.limits.plan === "guest" ? "Create a free account for a 48-hour link." : ""}`}</div>
+    ${expiryNotice(payload)}
     ${notes.map((note) => `<div class="notice notice-danger">${escapeHtml(note)}</div>`).join("")}
     ${
       unscannable
@@ -1270,6 +1349,7 @@ function renderReport(payload) {
   </div></section>`;
   bindLinks();
   bindFilters();
+  bindExpiryControl(payload);
   // No card and no share buttons for an ungraded report. The card carries only a
   // score and a grade, so a warning on the page would be stripped off the moment
   // the image travelled — which is exactly how a wrong F ends up on Twitter.
@@ -1313,7 +1393,7 @@ async function accountPage() {
     await initClerk().catch((error) => console.warn("Radar sign-in is unavailable.", error));
     const account = await api("/api/me");
     if (!account.authenticated) {
-      main.innerHTML = `<section class="page-shell"><div class="container"><div class="empty-panel"><p class="section-kicker">Radar account</p><h1>Keep your scans and save the sites you ship.</h1><p>Scanning works without an account. An account keeps the history, raises the daily limit to 10, and makes audit links last 48 hours.</p><div class="turnstile-slot turnstile-slot-visible" id="auth-turnstile"></div><button class="button" id="clerk-sign-in" type="button">Sign in or create an account</button><p class="form-message" id="auth-message" aria-live="polite"></p></div></div></section>`;
+      main.innerHTML = `<section class="page-shell"><div class="container"><div class="empty-panel"><p class="section-kicker">Radar account</p><h1>Keep your scans and save the sites you ship.</h1><p>Scanning works without an account. Audit links are permanent either way. An account keeps the history, raises the daily limit to 10, and lets you save the sites you ship.</p><div class="turnstile-slot turnstile-slot-visible" id="auth-turnstile"></div><button class="button" id="clerk-sign-in" type="button">Sign in or create an account</button><p class="form-message" id="auth-message" aria-live="polite"></p></div></div></section>`;
       bindClerkButton();
       return;
     }
@@ -1413,7 +1493,7 @@ function bindClerkButton() {
 async function plusPage() {
   document.title = "Plus early access — Radar";
   main.innerHTML = `<section class="page-shell"><div class="container"><div class="reservation-layout">
-    <div><p class="section-kicker">Plus early access</p><h1 class="section-title">Go deeper on websites you own.</h1><p class="section-lead">Reserve a place for advanced discovery, remediation guidance, scheduled scans, alerts, and permanent audits.</p><div class="seat-count" id="seat-count"><strong>—</strong><span>Checking current availability…</span></div></div>
+    <div><p class="section-kicker">Plus early access</p><h1 class="section-title">Go deeper on websites you own.</h1><p class="section-lead">Reserve a place for advanced discovery, remediation guidance, scheduled scans, alerts, and exports.</p><div class="seat-count" id="seat-count"><strong>—</strong><span>Checking current availability…</span></div></div>
     <form class="form-card" id="plus-form" novalidate>
       <div class="form-grid">
         <div class="field"><label for="plus-email">Email</label><input id="plus-email" name="email" type="email" autocomplete="email" required /></div>

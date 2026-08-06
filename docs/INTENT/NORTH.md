@@ -9,8 +9,8 @@ owner: product
 
 A website security scanner. Enter a domain, get a security score, a grade, and a
 list of findings you can act on. The basic scan is free and needs no account.
-Paid plans add deeper discovery, monitoring, alerts, history and permanent
-reports.
+Paid plans add deeper discovery, monitoring, alerts, history and exports. Report
+links are permanent for everyone, free scans included.
 
 Public at `radar.hackthe.world`.
 
@@ -97,9 +97,10 @@ without failing CI.
 | Score, grade, findings | Yes | Yes | Yes | Yes |
 | Detailed evidence | Limited | Limited | Yes | Yes |
 | Remediation guidance | No | No | Yes | Yes |
-| Saved websites | — | 3 | 25 | Custom |
+| Saved websites | — | 3 | 25 | 250 |
 | Scan history | — | Last 10 | Unlimited | Unlimited |
-| Report links | 24h | 48h | Permanent | Permanent |
+| Report links | Permanent | Permanent | Permanent | Permanent |
+| Can give a link an expiry | No | No | Yes | Yes |
 | Advanced discovery, monitoring, alerts, exports | No | No | Yes | Yes |
 
 Source of truth: `backend/src/plans.ts`. `GET /api/catalogue` serves it, so the

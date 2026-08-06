@@ -1,13 +1,14 @@
 /**
  * Scan persistence.
  *
- * The stored `report_json` is always the complete report. Expiry is enforced on
- * read against `expires_at`, and expired rows are reported as gone rather than
+ * The stored `report_json` is always the complete report. Every scan is written
+ * permanent — `expires_at` is null unless its owner later asks for an expiry,
+ * which only a plan with `temporaryLinks` may do. Expiry is enforced on read
+ * against `expires_at`, and expired rows are reported as gone rather than
  * silently 404ing — a user who bookmarked a link deserves to know why it stopped
  * working.
  */
 
-import { capabilitiesFor, type Plan } from '../plans.js';
 import { SCORE_SCALE } from '../scanner/scoring.js';
 import type { Grade, ScanOutcome, ScanReport } from '../scanner/types.js';
 
@@ -35,18 +36,26 @@ export interface ScanListItem {
   outcome: ScanOutcome;
 }
 
-/** Expiry for a report created now under `plan`. `null` = permanent. */
-export function expiryFor(plan: Plan, now: number): number | null {
-  const ttlHours = capabilitiesFor(plan).reportTtlHours;
-  return ttlHours === null ? null : now + ttlHours * 3600;
-}
+/**
+ * Bounds on an owner-chosen expiry, in hours.
+ *
+ * The floor stops a link expiring before the person it was sent to opens it.
+ * The ceiling is a year, which is not a technical limit — it is the point past
+ * which "temporary" is a worse description than "permanent", and permanent is
+ * already the default, free, and one fewer thing to get wrong.
+ */
+export const MIN_EXPIRY_HOURS = 1;
+export const MAX_EXPIRY_HOURS = 8760;
 
 export async function insertScan(
   db: D1Database,
-  options: { report: ScanReport; userId: string | null; plan: Plan; now: number },
+  options: { report: ScanReport; userId: string | null; now: number },
 ): Promise<StoredScan> {
-  const { report, userId, plan, now } = options;
-  const expiresAt = expiryFor(plan, now);
+  const { report, userId, now } = options;
+  // Always permanent at creation. A link that dies is a link nobody forwards,
+  // and forwarding is the behaviour the product is measured on. Expiry is a
+  // later, deliberate act by the report's owner — see `setScanExpiry`.
+  const expiresAt = null;
 
   await db
     .prepare(
@@ -141,6 +150,50 @@ export async function findScan(db: D1Database, id: string, now: number): Promise
       expiresAt: row.expires_at,
     },
   };
+}
+
+/**
+ * Who owns a scan, and when it currently expires — regardless of whether it
+ * already has.
+ *
+ * `findScan` refuses to return an expired row, which is right for readers and
+ * wrong for the owner: someone who set a one-hour expiry to try the feature out
+ * and came back the next day would find the link dead and no way to undo it.
+ * The row is still there, so the only thing standing between them and their own
+ * report would be our own read filter. This is the query that ignores it, and it
+ * is deliberately the *only* one — it returns no report content, so a
+ * mis-authorised call leaks nothing but a timestamp.
+ */
+export async function readScanOwnership(
+  db: D1Database,
+  id: string,
+): Promise<{ userId: string | null; expiresAt: number | null } | null> {
+  const row = await db
+    .prepare('SELECT user_id, expires_at FROM scans WHERE id = ?1')
+    .bind(id)
+    .first<{ user_id: string | null; expires_at: number | null }>();
+
+  return row === null ? null : { userId: row.user_id, expiresAt: row.expires_at };
+}
+
+/**
+ * Set or clear a report's expiry. `expiresAt: null` restores it to permanent.
+ *
+ * Scoped to the owner in the statement itself, not only in the route, so a
+ * routing mistake cannot turn into someone expiring a stranger's report.
+ * Returns false when nothing matched, which the caller reads as "not yours".
+ */
+export async function setScanExpiry(
+  db: D1Database,
+  id: string,
+  userId: string,
+  expiresAt: number | null,
+): Promise<boolean> {
+  const result = await db
+    .prepare('UPDATE scans SET expires_at = ?1 WHERE id = ?2 AND user_id = ?3')
+    .bind(expiresAt, id, userId)
+    .run();
+  return (result.meta.changes ?? 0) > 0;
 }
 
 export async function listScansForUser(
