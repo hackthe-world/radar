@@ -71,7 +71,7 @@ Ten rules, no more.
 
 Radar must score **A or better on its own scan**.
 
-**Status: 105/105, grade S+** — verified in production 2026-08-03. Every scored
+**Status: 105/100, grade S+** — verified in production 2026-08-03. Every scored
 check passes: 13 passed, 0 warnings, 0 failed. There is no headroom left, which
 means any future drop is a regression, not a shortfall.
 

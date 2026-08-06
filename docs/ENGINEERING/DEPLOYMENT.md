@@ -230,7 +230,7 @@ Once, before this is really live:
 - [x] Confirm `GET /api/health` returns `{"status":"ok","database":"ok"}` — 2026-08-02
 - [x] Create the Turnstile widget and set `TURNSTILE_SECRET_KEY`
 - [x] Render Turnstile in the frontend and send its token — scan forms, Plus form, sign-in gate
-- [x] Confirm Radar scores A or better on its own scan — 100/105, grade S, 2026-08-02
+- [x] Confirm Radar scores A or better on its own scan — 100/100, grade S, 2026-08-02
 - [x] Set `TURNSTILE_SITE_KEY`, confirm the widget renders, then flip `REQUIRE_TURNSTILE` to `"true"` — done 2026-08-03
 - [x] Clerk bot protection enabled 2026-08-03
 - [x] `npm run db:migrate` for `0003_analytics.sql`, then confirm events are recording — 2026-08-03

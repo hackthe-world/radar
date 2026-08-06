@@ -7,7 +7,7 @@ import { json } from '../lib/http.js';
 import { capabilitiesFor, PLANS } from '../plans.js';
 import type { RequestContext } from '../router.js';
 import { ENGINE_VERSION } from '../scanner/index.js';
-import { BASE_MAX, BASE_POINT_BUDGET, BONUS_MAX, SCORE_MAX } from '../scanner/scoring.js';
+import { BASE_MAX, BASE_POINT_BUDGET, BONUS_MAX, SCORE_CEILING, SCORE_SCALE } from '../scanner/scoring.js';
 
 export async function getHealth(context: RequestContext): Promise<Response> {
   // A health check that only returns 200 proves the Worker started, not that it
@@ -52,11 +52,11 @@ export async function getCatalogue(context: RequestContext): Promise<Response> {
     scoring: {
       baseMax: BASE_MAX,
       bonusMax: BONUS_MAX,
-      max: SCORE_MAX,
+      max: SCORE_SCALE,
       checks: Object.entries(BASE_POINT_BUDGET).map(([id, points]) => ({ id, points })),
       bonusCheck: { id: 'permissions_policy', points: BONUS_MAX },
       grades: [
-        { grade: 'S+', min: 101, max: 105 },
+        { grade: 'S+', min: 101, max: SCORE_CEILING },
         { grade: 'S', min: 93, max: 100 },
         { grade: 'A', min: 85, max: 92 },
         { grade: 'B', min: 75, max: 84 },

@@ -25,7 +25,7 @@ a change makes a check reach for the network, that change is wrong.
 
 | File | Covers |
 |---|---|
-| `tests/unit/scoring.test.ts` | The point budget sums to 100; every grade band; a perfect site scores 105/S+; an unreachable site earns nothing it did not prove |
+| `tests/unit/scoring.test.ts` | The point budget sums to 100; every grade band; a perfect site scores 105/100 and S+; an unreachable site earns nothing it did not prove |
 | `tests/unit/target.test.ts` | The SSRF boundary — loopback, private ranges, cloud metadata, IPv6, internal TLDs, protocol abuse |
 | `tests/unit/checks.test.ts` | Per-check behaviour, concentrating on cases a naive scanner gets wrong |
 | `tests/unit/plans.test.ts` | Plan limits match the published table; redaction never changes a score |

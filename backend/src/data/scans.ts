@@ -8,6 +8,7 @@
  */
 
 import { capabilitiesFor, type Plan } from '../plans.js';
+import { SCORE_SCALE } from '../scanner/scoring.js';
 import type { Grade, ScanOutcome, ScanReport } from '../scanner/types.js';
 
 export interface StoredScan {
@@ -118,6 +119,12 @@ export async function findScan(db: D1Database, id: string, now: number): Promise
     // A row we cannot parse is a bug, not a user error. Surface it loudly.
     throw new Error(`scan ${id} has unparseable report_json`, { cause });
   }
+  // The denominator is a property of the scoring scale, not of this scan, but
+  // report_json froze whatever the scale was on the day it was written. Rows
+  // stored before Radar moved to /100 still say max: 105, so normalise on read —
+  // otherwise an old report renders 105/105 next to a new one at 105/100 and the
+  // product looks like it cannot count. Points and findings are untouched.
+  report.score.max = SCORE_SCALE;
 
   return {
     outcome: 'found',

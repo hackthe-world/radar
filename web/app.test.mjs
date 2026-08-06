@@ -52,12 +52,12 @@ assert.doesNotMatch(builtHtml, /40\+/);
 
 const failingReport = {
   target: { host: "example.com", url: "https://example.com/" },
-  score: { total: 45, max: 105, grade: "F" },
+  score: { total: 45, max: 100, grade: "F" },
   summary: { passed: 7, warnings: 9, failed: 4, informational: 2 },
 };
 
 const card = scoreCardCopy(failingReport);
-assert.equal(card.headline, "example.com scored 45/105 on Radar");
+assert.equal(card.headline, "example.com scored 45/100 on Radar");
 assert.equal(card.gradeLine, "Grade: F");
 assert.equal(card.tallyText, "7 passed · 9 warnings · 4 failed");
 assert.equal(card.site, "example.com");
@@ -65,13 +65,13 @@ assert.equal(card.site, "example.com");
 // the two would print the wrong domain on every card.
 assert.equal(card.brandHost, "radar.hackthe.world");
 assert.equal(scoreCardCopy(failingReport, "staging.radar.hackthe.world").brandHost, "staging.radar.hackthe.world");
-assert.equal(card.alt, "example.com scored 45/105 on Radar. Grade: F. 7 passed · 9 warnings · 4 failed.");
+assert.equal(card.alt, "example.com scored 45/100 on Radar. Grade: F. 7 passed · 9 warnings · 4 failed.");
 
-// The card quotes the report's own denominator. `score.max` is 105 because the
-// Permissions-Policy bonus sits outside the 100-point base budget, and a card
-// that disagreed with the page it came from would be the overclaiming this
-// product exists to point at.
-assert.match(card.score, /^\d+\/105$/);
+// The card quotes the report's own denominator, and that denominator is always
+// 100. The Permissions-Policy bonus sits above the base budget, so a hardened
+// site posts "103/100" and the overflow is the flex. A card that disagreed with
+// the page it came from would be the overclaiming this product exists to point at.
+assert.match(card.score, /^\d+\/100$/);
 
 // One warning is a warning. The tally is the line people read first.
 assert.equal(scoreCardCopy({ ...failingReport, summary: { passed: 1, warnings: 1, failed: 1 } }).tallyText, "1 passed · 1 warning · 1 failed");
@@ -103,7 +103,7 @@ assert.notEqual(gradeColour("A"), gradeColour("C"));
 assert.notEqual(gradeColour("C"), gradeColour("F"));
 
 const message = shareMessage(card);
-assert.equal(message, "example.com scored 45/105 on Radar. Grade: F — 7 passed · 9 warnings · 4 failed.");
+assert.equal(message, "example.com scored 45/100 on Radar. Grade: F — 7 passed · 9 warnings · 4 failed.");
 assert.ok(message.length < 260, "The post text must survive a 280-character limit with a URL after it");
 
 const targets = shareTargets(message, "https://radar.hackthe.world/scan/k3mq7xd9");

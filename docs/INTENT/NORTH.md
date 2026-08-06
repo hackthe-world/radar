@@ -41,7 +41,13 @@ feature request.
 ## The score
 
 100 base points across 12 checks, plus 5 bonus points for a valid
-`Permissions-Policy`. Maximum 105.
+`Permissions-Policy`.
+
+**Radar always scores out of 100.** The bonus is not folded into the
+denominator — it sits on top, so a site that sets a `Permissions-Policy` scores
+101–105 *out of 100*. Breaking 100 is the signal that somebody went past the
+baseline on purpose, and printing 105/105 would spend that signal to say
+"complete", which every site clearing the base checks already is.
 
 | Check | Points |
 |---|---|

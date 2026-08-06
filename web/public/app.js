@@ -689,7 +689,7 @@ async function loadCatalogue() {
 // whether it is interesting. An image says the interesting part up front.
 //
 // **The card names the website it scanned.** An anonymous "my website scored
-// 45/105" is a claim nobody can place; the host is what makes it a result. The
+// 45/100" is a claim nobody can place; the host is what makes it a result. The
 // card still carries only what the report page already shows any visitor with
 // the link — a score, a grade and three counts — and never a finding, an
 // evidence value or anything describing *how* a site is weak. That line is the
@@ -777,11 +777,13 @@ export function scoreCardFileName(report) {
  * Pure, and exported, so `web/app.test.mjs` can assert the wording and the
  * arithmetic without a canvas or a DOM.
  *
- * `score.max` is 105, not 100 — the Permissions-Policy bonus sits outside the
- * 100-point base budget (see backend/src/scanner/scoring.ts). The card quotes
- * the report's own numbers rather than rounding to a friendlier denominator,
- * because a card that disagrees with the page it came from is a bug, and
- * `docs/INTENT/COPY.md` requires shipped numbers to be the real ones.
+ * `score.max` is always 100, and `score.total` can legitimately be higher: the
+ * Permissions-Policy bonus sits above the base budget (see
+ * backend/src/scanner/scoring.ts), so a hardened site posts "103/100". That
+ * overflow is the point — it is what a bonus is supposed to look like, and it is
+ * the most shareable number the card can carry. The card quotes the report's own
+ * figures rather than a friendlier denominator, because a card that disagrees
+ * with the page it came from is a bug.
  *
  * `brandHost` is Radar's own address for the footer — the advertisement. It is
  * a different thing from the scanned host in the headline, and conflating the
@@ -868,8 +870,8 @@ function runsWidth(ctx, runs) {
 /**
  * Largest size at or below `from` that fits `maxWidth`.
  *
- * Measured rather than assumed because the card has to hold both "7/105" and
- * "105/105", in whichever font the viewer's machine actually has. A headline
+ * Measured rather than assumed because the card has to hold both "7/100" and
+ * "105/100", in whichever font the viewer's machine actually has. A headline
  * that overflows the canvas is silently clipped, which is the one failure mode
  * nobody would notice before it was posted.
  */

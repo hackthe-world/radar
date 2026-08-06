@@ -62,7 +62,13 @@ export interface ScoreBreakdown {
   /** Bonus points (Permissions-Policy), out of `bonusMax`. */
   bonus: number;
   bonusMax: number;
+  /** `base + bonus`. May exceed `max` — that is what earning the bonus looks like. */
   total: number;
+  /**
+   * The denominator to print, always 100. Deliberately *not* the highest
+   * reachable total: a site that earns the bonus scores 101–105 out of 100, and
+   * flattening that to 105/105 would hide the thing the bonus exists to show.
+   */
   max: number;
   grade: Grade;
 }

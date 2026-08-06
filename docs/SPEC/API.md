@@ -131,7 +131,7 @@ run a fresh scan", not as a 404.
   "durationMs": 3421,
   "outcome": "graded",             // or "unscannable" — see below
   "unscannableReason": null,       // "unreachable" | "no_page_served"
-  "score": { "base": 78, "baseMax": 100, "bonus": 5, "bonusMax": 5, "total": 83, "max": 105, "grade": "B" },
+  "score": { "base": 78, "baseMax": 100, "bonus": 5, "bonusMax": 5, "total": 83, "max": 100, "grade": "B" },
   "summary": { "passed": 9, "warnings": 2, "failed": 2, "informational": 5 },
   "findings": [ /* Finding[] — see below */ ],
   "technology": { "server": "cloudflare", "cdn": "Cloudflare", "hosting": null, "frameworks": ["Next.js"] },
@@ -503,10 +503,10 @@ there is only one copy of the numbers.
   "clerk": { "publishableKey": "pk_test_…" },
   "turnstile": { "siteKey": "0x4AAA…", "required": true },
   "scoring": {
-    "baseMax": 100, "bonusMax": 5, "max": 105,
+    "baseMax": 100, "bonusMax": 5, "max": 100,
     "checks": [{ "id": "https_enabled", "points": 5 }, …],
     "bonusCheck": { "id": "permissions_policy", "points": 5 },
-    "grades": [{ "grade": "S+", "min": 101, "max": 105 }, …]
+    "grades": [{ "grade": "S+", "min": 101, "max": 105 }, …]   // band edges, not the denominator
   },
   "plans": [{ "plan": "guest", "capabilities": { … } }, …]
 }
