@@ -28,6 +28,13 @@ const INSIGHTS_BEACON_ORIGIN = 'https://cloudflareinsights.com';
 /** Clerk serves user avatars from its own image hosts. */
 const CLERK_IMAGE_ORIGINS = ['https://img.clerk.com', 'https://images.clerk.dev'];
 /**
+ * The shared HackTheWorld CDN, which serves Radar's mark. A favicon is fetched
+ * under `img-src` like any other image, so leaving this out does not degrade
+ * gracefully — Chrome blocks the request and the tab shows a blank icon.
+ * Declared in `web/src/layouts/BaseLayout.astro` as well; change one, change both.
+ */
+const BRAND_CDN_ORIGIN = 'https://cdn.hackthe.world';
+/**
  * The CMS that renders a live preview of this site in an iframe.
  *
  * This is why there is no `X-Frame-Options` header: XFO has no allowlist —
@@ -60,7 +67,7 @@ function contentSecurityPolicy(env: Env): string {
     `script-src ${script.join(' ')}`,
     `connect-src ${connect.join(' ')}`,
     `frame-src ${frame.join(' ')}`,
-    `img-src 'self' data: ${CLERK_IMAGE_ORIGINS.join(' ')}`,
+    `img-src 'self' data: ${BRAND_CDN_ORIGIN} ${CLERK_IMAGE_ORIGINS.join(' ')}`,
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",
     "worker-src 'self' blob:",

@@ -1,7 +1,11 @@
 {
   "metadata": {
     "title": "Radar — find out what your site is exposing",
-    "description": "Radar scans your website and shows what it is already telling strangers. Free, no sign in, results in seconds."
+    "description": "Radar scans your website and shows what it is already telling strangers. Free, no sign in, results in seconds.",
+    "favicon": "https://cdn.hackthe.world/radar/assets/logo.png"
+  },
+  "card": {
+    "url": "https://radar.hackthe.world/"
   },
   "navigation": {
     "howItWorks": "How it works",
@@ -69,7 +73,7 @@
   },
   "benefits": {
     "kicker": "Why Radar",
-    "title": "Shipping fast is fine. Shipping blind is not.",
+    "title": "Shipping fast is great. Shipping blind is not.",
     "items": [
       { "title": "You cannot fix what you cannot see", "description": "Radar names the exact header, directive, and flag. Nothing to guess at." },
       { "title": "Written for people who are not security people", "description": "Every finding says what Radar saw and why it matters, in plain words." },
