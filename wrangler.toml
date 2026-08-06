@@ -84,9 +84,17 @@ binding = "SELF"
 service = "hacktheworld-radar"
 
 # ---------------------------------------------------------------------------
-# Beta / staging environment. Separate resources. Never points at prod.
-# Create the beta D1 database before first beta deploy:
-#   npx wrangler d1 create radar-db-beta   → paste the id below
+# Beta. A workers.dev scratch deploy. Never points at prod.
+#
+# It shares staging's database rather than owning one. `radar-db-beta` was
+# specified, never created, and sat here as a placeholder id that would have
+# failed on first contact — while branch pushes deploy to staging, so beta is
+# reached by hand or not at all. A third database nobody migrates is a third
+# way to be surprised; one non-production database that every non-production
+# deploy exercises is the point of having a rehearsal at all.
+#
+# The consequence is real and intended: beta writes into staging's data. Nothing
+# here is precious, but do not read a staging scan as untouched by beta.
 # ---------------------------------------------------------------------------
 [env.beta]
 name = "hacktheworld-radar-beta"
@@ -107,8 +115,8 @@ REQUIRE_TURNSTILE = "false"
 
 [[env.beta.d1_databases]]
 binding = "DB"
-database_name = "radar-db-beta"
-database_id = "PLACEHOLDER_CREATE_BETA_D1_BEFORE_DEPLOYING_BETA"
+database_name = "radar-db-staging"
+database_id = "8abd7ad2-8e38-43f5-9191-80d0ae360e69"
 migrations_dir = "backend/migrations"
 
 [[env.beta.services]]

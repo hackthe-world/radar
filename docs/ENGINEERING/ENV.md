@@ -15,7 +15,7 @@ is all.
 
 | Binding | Type | Production | Staging | Beta |
 |---|---|---|---|---|
-| `DB` | D1 | `radar-db` (`cfebb7c8-e210-4f1b-95f5-941ef00a0271`) | `radar-db-staging` — **not created yet** | `radar-db-beta` — **not created yet** |
+| `DB` | D1 | `radar-db` (`cfebb7c8-e210-4f1b-95f5-941ef00a0271`) | `radar-db-staging` (`8abd7ad2-8e38-43f5-9191-80d0ae360e69`) | `radar-db-staging` — shared with staging, see below |
 | `ASSETS` | Static assets | `./frontend` | `./frontend` | `./frontend` |
 | `SELF` | Service binding → this same Worker | `hacktheworld-radar` | `hacktheworld-radar-staging` | `hacktheworld-radar-beta` |
 | `EMAIL` | Cloudflare Email Sending | recipient hardcoded to `team@radar.hackthe.world` | not configured — staging must not send mail to a real inbox | not configured |
@@ -25,17 +25,18 @@ subrequest bypasses the Worker and goes to the origin, which on a Workers-only
 domain does not exist, so it returns 522 — and Radar graded that error page.
 Same-host scan requests go through the binding instead.
 
-Neither staging nor beta can deploy until its database exists and its id
-replaces the placeholder in `wrangler.toml`:
+There is **one** non-production database, `radar-db-staging`, and both staging
+and beta bind to it. `radar-db-beta` was specified and never created; beta is a
+workers.dev scratch deploy reached by hand, while branch pushes go to staging,
+so a third database would be one nobody remembers to migrate — and a schema
+that is behind is worse than one that is shared. The trade is that beta writes
+into staging's data, which is intended: do not read a staging scan as untouched
+by beta.
+
+One migration command covers both. There is deliberately no `db:migrate:beta`:
 
 ```bash
-npx wrangler d1 create radar-db-staging
-# paste the id into [[env.staging.d1_databases]] → database_id
 npm run db:migrate:staging
-
-npx wrangler d1 create radar-db-beta
-# paste the id into [[env.beta.d1_databases]] → database_id
-npm run db:migrate:beta
 ```
 
 **Never point a non-production environment at `radar-db`.** Staging exists to be
@@ -155,4 +156,5 @@ Sign-in needs a Clerk development instance. Copy `.dev.vars.example` so
 - [x] Clerk's own bot protection is on (Clerk dashboard → User & Authentication → Attack protection), enabled 2026-08-03. Radar cannot gate Clerk's hosted sign-up; only Clerk can. See `docs/DECISIONS/0008`.
 - [x] Analytics live — migration `0003_analytics.sql` applied, events recording, `/admin` serving. 2026-08-03
 - [x] Set `ADMIN_CLERK_USER_IDS` after native Clerk/Radar account E2E — 2026-08-03
-- [ ] Create `radar-db-beta` and fill in its id
+- [x] `radar-db-staging` created and migrated — 2026-08-04
+- [x] Beta shares `radar-db-staging` rather than owning a database — 2026-08-06. `radar-db-beta` was never created; see `wrangler.toml`.
