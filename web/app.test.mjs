@@ -4,6 +4,7 @@ import {
   accountDisplayName,
   apiHeaders,
   cardHostFrom,
+  classifyTurnstileError,
   displayHost,
   formatDate,
   gradeColour,
@@ -14,6 +15,7 @@ import {
   scoreCardFileName,
   shareMessage,
   shareTargets,
+  turnstileFailureMessage,
 } from "./public/app.js";
 
 const homeContent = JSON.parse(readFileSync(new URL("../content/home.json", import.meta.url), "utf8"));
@@ -140,6 +142,41 @@ assert.equal(ladder[0].tone, "pass");
 assert.equal(ladder[2].tone, "fail");
 // A band with a real site in it never reads as 0% — "0%" must mean "none".
 assert.equal(gradeLadderRows([{ grade: "S", sites: 1, share: 0.0002 }, { grade: "F", sites: 9999, share: 0.9998 }])[0].share, "0.1%");
+
+// --- Turnstile failures ----------------------------------------------------
+
+// A site key configured for the wrong hostname is Radar's bug. The old code
+// discarded the error and told the visitor to check their extensions, which
+// sent them to fix a machine that was never broken.
+const wrongDomain = classifyTurnstileError("110200");
+assert.equal(wrongDomain.scope, "config");
+assert.equal(wrongDomain.fatal, true);
+assert.match(turnstileFailureMessage({ error: wrongDomain }), /our bug, not your browser/);
+assert.match(turnstileFailureMessage({ error: wrongDomain }), /110200/);
+
+// Longest prefix wins, so "1101" must not swallow the browser codes.
+assert.equal(classifyTurnstileError("110500").scope, "browser");
+assert.equal(classifyTurnstileError("110510").scope, "browser");
+assert.equal(classifyTurnstileError("110100").scope, "config");
+assert.equal(classifyTurnstileError("200100").scope, "clock");
+
+// Transient codes are the visitor's environment and Turnstile retries them, so
+// they must never short-circuit the wait.
+const transient = classifyTurnstileError("600010");
+assert.equal(transient.scope, "environment");
+assert.equal(transient.fatal, false);
+assert.match(turnstileFailureMessage({ error: transient }), /extension, VPN or network filter/);
+
+// Every message carries the code. Without it a bug report is a guess.
+for (const code of ["110200", "110100", "200100", "110500", "600010", "300030"]) {
+  assert.match(turnstileFailureMessage({ error: classifyTurnstileError(code) }), new RegExp(code));
+}
+
+// No code means genuinely no information, and guessing would be worse than the
+// original copy. A missing handle is the same case.
+assert.equal(classifyTurnstileError(undefined).code, "unknown");
+assert.equal(turnstileFailureMessage(null), turnstileFailureMessage({ error: null }));
+assert.match(turnstileFailureMessage(null), /Radar could not verify your browser/);
 
 for (const [, path] of appSource.matchAll(/homeContent\.([A-Za-z0-9_.]+)/g)) {
   const value = path.split(".").reduce((current, key) => current?.[key], homeContent);
