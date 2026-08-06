@@ -23,7 +23,7 @@ under them.
 | `user_id` | text \| null | server-only | `null` = guest scan. Never exposed; `isOwner` is returned instead. |
 | `target_host` | text | public | Hostname scanned |
 | `target_url` | text | public | Normalised https origin |
-| `score` | integer | public | 0–105 |
+| `score` | integer | public | 0–105, against a denominator of 100 |
 | `grade` | text | public | S+ … F |
 | `engine_version` | text | public | Which scanner produced this |
 | `report_json` | text | **private** | The complete `ScanReport`. Redacted per viewer plan on read. |

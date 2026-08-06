@@ -132,9 +132,11 @@ shows any visitor holding the link: a score, a grade and three counts. That is
 the line, and it has not moved — `/scan/:id` stays `noindex`, and `/stats`
 publishes counts without naming anyone.
 
-The denominator is the report's real `score.max` of 105, not a friendlier 100:
-the Permissions-Policy bonus sits outside the 100-point base budget, and a card
-that disagreed with the page it came from would be exactly the overclaiming
+The denominator is the report's own `score.max`, which is always 100. A site
+that earned the Permissions-Policy bonus therefore posts **105/100**, and that
+overflow is the most shareable thing on the card — it says somebody went past
+the baseline deliberately. The card must never round to a friendlier number:
+disagreeing with the page it came from is exactly the overclaiming
 `INTENT/COPY.md` bans.
 
 Drawn in the browser rather than served from an endpoint — no stored image, no
