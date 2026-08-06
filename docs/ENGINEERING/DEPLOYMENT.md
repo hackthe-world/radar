@@ -7,15 +7,38 @@ owner: backend
 
 ## How Radar deploys
 
-**Push to `master` deploys production. Nothing else does.**
+**The branch decides the environment, and the rule lives in `scripts/ci-deploy.mjs`.**
 
-Cloudflare Workers Builds is connected to `hackthe-world/radar`. It has two
-triggers, and they do different things:
-
-| Trigger | Branches | Result |
+| Branch | Command it runs | Result |
 |---|---|---|
-| Deploy default branch | `master` | **deploys** — production traffic moves |
-| Deploy non-production branches | everything else | **uploads a preview version** — no traffic moves |
+| `master` | `wrangler deploy` | **production traffic moves** |
+| `beta` | `wrangler deploy --env staging` | **staging traffic moves** |
+| anything else | `wrangler versions upload` | a preview URL, no traffic moves |
+
+Workers Builds is connected to `hackthe-world/radar` and its deploy command is
+`npm run ci:deploy`. It has to be a script rather than a dashboard field because
+`wrangler deploy` has no idea what a git branch is — only `--env` changes the
+target, and one field cannot say "master here, beta there".
+
+**Production takes no `--env`.** It is the top-level `name` in `wrangler.toml`,
+not an `[env.*]` block. `wrangler deploy --env production` would not deploy
+production; it would invent `hacktheworld-radar-production`, a Worker with no
+routes, no database and no secrets, while the real one kept serving old code.
+
+Both directions of this have already gone wrong here, which is why the rule is
+in git where it can be diffed:
+
+- **2026-08-04 — deployed too much.** The command was a bare `npx wrangler
+  deploy`, which targets production regardless of branch. Five pushes shipped
+  unreviewed code to real users in forty minutes. Two manual rollbacks.
+- **2026-08-06 — deployed nothing.** The fix for that was to build `master`
+  only, which made branch pushes silent. Three pushes to `beta` produced no
+  staging version at all, and `staging.radar.hackthe.world` served two-day-old
+  code while a green push read as "it is on staging now". A branch that deploys
+  nowhere is not safe, it is just quiet.
+
+`ci-deploy` fails closed: an unknown or missing branch uploads a version instead
+of deploying one, and it refuses to run outside Workers Builds entirely.
 
 A branch push is safe. What is *not* safe is anything that promotes "the latest
 uploaded version", because the latest upload is usually a preview from a branch.
@@ -39,11 +62,15 @@ deploy makes that false.
 | Setting | Value |
 |---|---|
 | Repository | `hackthe-world/radar` |
-| Branch | `master` |
 | Root directory | `/` |
 | Build command | `npm run build` |
-| Deploy command | `npx wrangler deploy` |
-| Previews | disabled |
+| Deploy command | `npm run ci:deploy` |
+| Build for the default branch | enabled (`master`) |
+| Build for non-production branches | **enabled** — otherwise `beta` never reaches staging |
+
+Non-production branch builds must stay **on**. Turning them off is what silenced
+`beta` on 2026-08-06. `ci-deploy` — not the dashboard — is what keeps those
+builds off production traffic.
 
 ## The path a change takes
 
