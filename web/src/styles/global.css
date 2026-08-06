@@ -96,7 +96,20 @@ button, a { -webkit-tap-highlight-color: transparent; }
   font-weight: 900;
   letter-spacing: .04em;
 }
-.brand span { color: var(--acid); }
+/*
+ * The mark sits where the degree sign used to. Sized in `em` so it tracks
+ * `.brand`'s font-size through both breakpoints without a second rule, and
+ * raised by (cap height − its own height) so its top lands level with the top
+ * of the R rather than on the baseline, which is where an inline image would
+ * otherwise sit.
+ */
+.brand-mark {
+  display: inline-block;
+  width: .44em;
+  height: .44em;
+  margin-left: .08em;
+  vertical-align: .28em;
+}
 .brand-small { font-size: 1.25rem; }
 
 .site-header nav, .site-footer nav { display: flex; align-items: center; gap: clamp(18px, 3vw, 46px); }
@@ -392,6 +405,21 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .report-grade-none strong { color: var(--muted); }
 .notice { margin-top: 16px; padding: 15px 18px; border-left: 3px solid var(--warn); background: #11110b; color: #dedbbd; }
 .notice-danger { border-color: var(--danger); background: #140d0d; color: #ffc2c2; }
+/* Statement on the left, the control that changes it on the right. Wraps rather
+   than shrinking the select, because a half-width list of durations is harder to
+   read than a second line. */
+.notice-split { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.expiry-control { display: inline-flex; align-items: center; gap: 9px; font-size: .88rem; }
+.expiry-control select {
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: #0a0c0a;
+  color: inherit;
+  font: inherit;
+  font-size: .88rem;
+}
+.expiry-control select:disabled { opacity: .55; }
 
 .report-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 18px 0 34px; }
 .report-summary .summary-stat { background: var(--panel); }

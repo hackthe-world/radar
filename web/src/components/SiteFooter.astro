@@ -1,9 +1,12 @@
 ---
 import homeContent from "../../../content/home.json";
+
+/* Same asset as the favicon and the header mark. See SiteHeader.astro. */
+const MARK = homeContent.metadata.favicon;
 ---
 
 <footer class="site-footer">
-  <a class="brand brand-small" href="/" data-link>RADAR<span aria-hidden="true">°</span></a>
+  <a class="brand brand-small" href="/" data-link>RADAR<img class="brand-mark" src={MARK} alt="" aria-hidden="true" width="512" height="512" decoding="async" /></a>
   <p data-cms="home.json#footer.tagline">{homeContent.footer.tagline}</p>
   <nav aria-label="Footer navigation">
     <a href="/plus" data-link data-cms="home.json#footer.plus">{homeContent.footer.plus}</a>
