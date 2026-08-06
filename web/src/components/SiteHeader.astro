@@ -1,9 +1,17 @@
 ---
 import homeContent from "../../../content/home.json";
+
+/*
+ * The same file the favicon points at. The wordmark used to end in a degree
+ * sign standing in for the mark; this is the mark. One URL for both, so the
+ * tab icon and the header can never drift apart, and `cdn.hackthe.world` is
+ * already in `img-src` for the favicon's sake — see BaseLayout.astro.
+ */
+const MARK = homeContent.metadata.favicon;
 ---
 
 <header class="site-header">
-  <a class="brand" href="/" data-link aria-label="Radar home">RADAR<span aria-hidden="true">°</span></a>
+  <a class="brand" href="/" data-link aria-label="Radar home">RADAR<img class="brand-mark" src={MARK} alt="" aria-hidden="true" width="512" height="512" decoding="async" /></a>
   <nav aria-label="Main navigation">
     <a href="/#how-it-works" data-cms="home.json#navigation.howItWorks">{homeContent.navigation.howItWorks}</a>
     <a href="/#checks" data-cms="home.json#navigation.checks">{homeContent.navigation.checks}</a>
