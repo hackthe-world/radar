@@ -22,6 +22,39 @@ nobody has stepped on yet).
 
 ---
 
+## [2026-08-06] medium: every Turnstile failure blamed the visitor's browser
+**Cause:** `mountTurnstile`'s `error-callback` took no argument and threw
+Cloudflare's error code away. Every failure then fell through the same path —
+no token, nine seconds of polling in `awaitTurnstileToken`, one hardcoded
+message telling the visitor an extension or network filter was probably at
+fault. A site key whose allowed-domains list is missing the hostname (`110200`)
+is **our** misconfiguration and fails instantly; it produced the identical wait
+and the identical accusation, so the one class of failure we could actually fix
+was indistinguishable from the class we cannot.
+**Fix:** keep the code. `classifyTurnstileError` sorts codes into `config`
+(ours), `clock`, `browser` and `environment` (theirs); `turnstileFailureMessage`
+says which, and always prints the code. Config-class errors are fatal, so
+`awaitTurnstileToken` stops polling instead of burning the full timeout on a
+verdict that is already decided.
+**Note:** when no code arrives at all the old copy still stands — that case is
+genuinely ambiguous and a guess would be worse than admitting it.
+
+## [2026-08-06] note: Cloudflare injects an inline script that Radar's own CSP blocks
+**Cause:** with JavaScript Detections (or Bot Fight Mode) enabled on the zone,
+Cloudflare rewrites the HTML **after** the Worker has run and appends an inline
+`window.__CF$cv$params` bootstrap for `/cdn-cgi/challenge-platform/`. Radar's
+`script-src` carries no `'unsafe-inline'` and no nonce, so the browser refuses
+it and logs a CSP violation on every page load of a website whose entire
+product is grading other people's CSPs.
+**Fix:** not a code fix — the tag is injected past the Worker, so nothing in
+this repo can nonce it, and `'unsafe-inline'` would cost Radar points on its own
+scan. Turn the injection off: Cloudflare dashboard → Security → Bots →
+**JavaScript Detections** off (and Bot Fight Mode, if on). It is redundant here
+anyway; Radar runs Turnstile on the surfaces that need a bot check.
+**Note:** this does **not** break Turnstile. The widget runs in an iframe from
+`challenges.cloudflare.com` under that document's own CSP, not the parent's.
+It was ruled out as the cause of the 2026-08-06 verification failures above.
+
 ## [2026-08-05] high: Radar graded a bot wall 44/105 and said nothing
 **Cause:** `www.amazon.com` answers Radar with **HTTP 202 and an empty body** —
 CloudFront bot mitigation. The fetch *succeeded*, so the `https.reachable` guard

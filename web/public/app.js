@@ -292,7 +292,7 @@ async function mountTurnstile(slot, action, onChange = () => {}, appearance = "i
   }
   if (!slot.isConnected) return null;
 
-  const state = { token: null, id: null, required: config.required === true };
+  const state = { token: null, id: null, required: config.required === true, error: null };
   state.id = turnstile.render(slot, {
     sitekey: config.siteKey,
     action,
@@ -310,17 +310,30 @@ async function mountTurnstile(slot, action, onChange = () => {}, appearance = "i
     // check debuggable: when a submission is refused, you can see whether the
     // widget ever produced a token.
     appearance,
-    callback: (token) => { state.token = token; onChange(token); },
+    callback: (token) => { state.token = token; state.error = null; onChange(token); },
     "expired-callback": () => { state.token = null; onChange(null); },
     "timeout-callback": () => { state.token = null; onChange(null); },
-    "error-callback": () => { state.token = null; onChange(null); },
+    // Turnstile hands the reason in. Radar used to drop it on the floor, so a
+    // site key pointed at the wrong hostname and a visitor behind a VPN both
+    // came out as the same nine-second wait and the same message blaming the
+    // visitor's browser — one of which is our bug. Keep the code. Returning
+    // nothing leaves Turnstile's own retry behaviour alone.
+    "error-callback": (code) => {
+      state.token = null;
+      state.error = classifyTurnstileError(code);
+      console.warn(`Radar's verification challenge failed — Turnstile ${state.error.code}: ${state.error.detail}`);
+      onChange(null);
+    },
   });
 
   const handle = {
     get token() { return state.token; },
     get required() { return state.required; },
+    /** The last classified failure, or null. See `turnstileFailureMessage`. */
+    get error() { return state.error; },
     reset() {
       state.token = null;
+      state.error = null;
       try { turnstile.reset(state.id); } catch (error) { console.warn("Radar could not reset the verification challenge.", error); }
       onChange(null);
     },
@@ -360,6 +373,10 @@ function awaitTurnstileToken(handle, timeoutMs = 9000) {
     const startedAt = Date.now();
     const poll = () => {
       if (handle.token) return resolve(handle.token);
+      // A configuration error is permanent — Turnstile will not retry its way
+      // out of a hostname that is not on the allowlist. Waiting out the full
+      // timeout would only delay a verdict that is already decided.
+      if (handle.error?.fatal) return resolve(false);
       if (Date.now() - startedAt >= timeoutMs) return resolve(false);
       window.setTimeout(poll, 150);
     };
@@ -367,9 +384,65 @@ function awaitTurnstileToken(handle, timeoutMs = 9000) {
   });
 }
 
-/** Copy for the one case where verification never completes. */
+/**
+ * What a Turnstile error code means, in the terms that decide what to say.
+ *
+ * `scope` answers the only question the copy cares about: whose problem is
+ * this? Telling someone to disable their extensions when the real fault is a
+ * site key configured for the wrong hostname sends them to fix a machine that
+ * was never broken, and hides the bug from us at the same time.
+ *
+ * Matched by prefix, most specific first — Cloudflare groups its codes into
+ * families and only publishes the leading digits for some of them.
+ * Reference: developers.cloudflare.com/turnstile/troubleshooting/client-side-errors/
+ */
+const TURNSTILE_ERROR_RULES = [
+  { prefix: "110200", scope: "config", detail: "this hostname is not on the site key's allowed-domains list" },
+  { prefix: "110420", scope: "config", detail: "the widget action was rejected" },
+  { prefix: "1101", scope: "config", detail: "the site key is not valid" },
+  { prefix: "200100", scope: "clock", detail: "this device's clock is out of sync" },
+  { prefix: "110500", scope: "browser", detail: "this browser is not supported" },
+  { prefix: "110510", scope: "browser", detail: "the browser reported an inconsistent user agent" },
+  // Longest prefix wins, so a new rule can be appended without anyone having to
+  // notice that "1101" would otherwise have swallowed "110500".
+].sort((a, b) => b.prefix.length - a.prefix.length);
+
+/** Normalise whatever `error-callback` was handed into a rule. */
+export function classifyTurnstileError(code) {
+  const text = typeof code === "string" || typeof code === "number" ? String(code) : "";
+  const rule = TURNSTILE_ERROR_RULES.find((candidate) => text.startsWith(candidate.prefix));
+  if (rule) return { code: text, scope: rule.scope, detail: rule.detail, fatal: rule.scope === "config" };
+  // Everything else — 300***, 600***, network blips — is transient by design and
+  // Turnstile retries on its own, so it is not fatal and the visitor's setup
+  // really is the likeliest cause.
+  return { code: text || "unknown", scope: "environment", detail: "the challenge did not complete", fatal: false };
+}
+
+/** Copy for the case where verification never completes. */
 const TURNSTILE_TIMEOUT_MESSAGE =
   "Radar could not verify your browser. Reload the page and try again — an extension or network filter may be blocking the check.";
+
+/**
+ * What to show when no token arrived.
+ *
+ * Falls back to the old message when the widget never reported a reason, which
+ * is the genuinely ambiguous case: the token simply never turned up and any
+ * guess about why would be exactly that.
+ */
+export function turnstileFailureMessage(handle) {
+  const error = handle?.error ?? null;
+  if (error === null) return TURNSTILE_TIMEOUT_MESSAGE;
+  if (error.scope === "config") {
+    return `Radar's own verification setup is wrong — ${error.detail} (Turnstile ${error.code}). That is our bug, not your browser.`;
+  }
+  if (error.scope === "clock") {
+    return `Radar could not verify your browser because ${error.detail} (Turnstile ${error.code}). Correct the system time and reload.`;
+  }
+  if (error.scope === "browser") {
+    return `Radar could not verify this browser — ${error.detail} (Turnstile ${error.code}). Try a current version of Chrome, Firefox, Safari or Edge.`;
+  }
+  return `Radar could not verify your browser (Turnstile ${error.code}). Reload the page and try again — an extension, VPN or network filter may be blocking the check.`;
+}
 
 function navigate(path) {
   history.pushState({}, "", path);
@@ -458,7 +531,7 @@ function bindScanForm(id, compact = false) {
       turnstileToken = await awaitTurnstileToken(turnstile);
       if (turnstileToken === false) {
         message.dataset.kind = "error";
-        message.textContent = TURNSTILE_TIMEOUT_MESSAGE;
+        message.textContent = turnstileFailureMessage(turnstile);
         button.disabled = false;
         resetScanButton();
         return;
@@ -1300,7 +1373,7 @@ function bindClerkButton() {
         setMessage("Checking your browser.", "success");
         turnstileToken = await awaitTurnstileToken(turnstile);
         if (turnstileToken === false) {
-          setMessage(TURNSTILE_TIMEOUT_MESSAGE);
+          setMessage(turnstileFailureMessage(turnstile));
           return;
         }
       }
@@ -1387,7 +1460,7 @@ async function reservePlus(event) {
     turnstileToken = await awaitTurnstileToken(turnstile);
     if (turnstileToken === false) {
       message.dataset.kind = "error";
-      message.textContent = TURNSTILE_TIMEOUT_MESSAGE;
+      message.textContent = turnstileFailureMessage(turnstile);
       button.disabled = false;
       return;
     }
