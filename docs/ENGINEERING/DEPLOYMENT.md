@@ -1,32 +1,49 @@
 ---
-updated: 2026-08-04
+updated: 2026-08-09
 owner: backend
 ---
 
 # Deployment
 
-## How Radar deploys
+## What this branch deploys
 
-**The branch decides the environment, and the rule lives in `scripts/ci-deploy.mjs`.**
+**This document describes the `beta` branch only.** Each branch carries its own
+`wrangler.toml` naming exactly one Worker, and that file is the boundary. What
+another branch ships is documented on that branch.
 
-| Branch | Command it runs | Result |
-|---|---|---|
-| `master` | `wrangler deploy --env=` | **production traffic moves** |
-| `beta` | `wrangler deploy --env staging` | **staging traffic moves** |
-| anything else | `wrangler versions upload` | a preview URL, no traffic moves |
+| | |
+|---|---|
+| Worker | `hacktheworld-radar-staging` |
+| Hostname | `staging.radar.hackthe.world`, behind Cloudflare Access |
+| Database | `radar-db-staging` |
+| Ships from | `beta` |
 
-Workers Builds is connected to `hackthe-world/radar` and its deploy command is
-`npm run ci:deploy`. It has to be a script rather than a dashboard field because
-`wrangler deploy` has no idea what a git branch is — only `--env` changes the
-target, and one field cannot say "master here, beta there".
+`wrangler.toml` here defines **no wrangler environments**. There is one `name`
+and no `[env.*]` blocks, so `wrangler deploy` has a single possible target and
+no flag can redirect it. `--env` anything is an error, not a redirection.
 
-**Production takes no `--env`.** It is the top-level `name` in `wrangler.toml`,
-not an `[env.*]` block. `wrangler deploy --env production` would not deploy
-production; it would invent `hacktheworld-radar-production`, a Worker with no
-routes, no database and no secrets, while the real one kept serving old code.
+That is deliberate, and it replaced a config that described several Workers at
+once. The old shape leaned on a branch → `--env` table in `ci-deploy.mjs` to
+pick between them, which meant the correct target depended on somebody getting a
+string right — and a build step running `wrangler versions upload` with no
+`--env` silently used the *top-level* name, which belonged to a different
+Worker. Pushes to this branch stacked versions on it for days. Splitting the
+config per branch did not fix that bug so much as delete the category.
 
-Both directions of this have already gone wrong here, which is why the rule is
-in git where it can be diffed:
+**Deploy by hand:**
+
+```
+npm run deploy
+```
+
+It warns if you are not on `beta` or the tree is dirty, then runs
+`wrangler deploy`. The warning is a courtesy; the config file is the boundary.
+
+Workers Builds is connected to `hackthe-world/radar` with deploy command
+`npm run ci:deploy`, which deploys when the built branch is `beta` and uploads
+an inert version otherwise.
+
+**Why the rule lives in git rather than a dashboard field:**
 
 - **2026-08-04 — deployed too much.** The command was a bare `npx wrangler
   deploy`, which targets production regardless of branch. Five pushes shipped
@@ -51,24 +68,6 @@ uploaded version", because the latest upload is usually a preview from a branch.
 Use `npx wrangler secret put`, which attaches the secret to the current
 deployment rather than promoting a preview. If you do use the dashboard, push
 `master` immediately afterwards.
-
-**By hand, use the guarded scripts and nothing else:**
-
-```
-npm run deploy:production   # refuses unless you are on master
-npm run deploy:staging      # refuses unless you are on beta
-```
-
-They exist because `wrangler deploy` has no concept of a branch, and because on
-2026-08-06 a hand deploy put staging's environment onto production's name and
-took `radar.hackthe.world` off the internet. See GOTCHAS. Note the `--env=` on
-production: with more than one environment defined, a bare `wrangler deploy`
-warns that no target was named and deploys the top level anyway. Naming the
-empty environment turns that default into a stated intent.
-
-Nobody runs `wrangler deploy` by hand against production. If you find yourself
-about to, stop — the deployed state must be explainable from git, and a manual
-deploy makes that false.
 
 `keep_vars = true` preserves dashboard-managed plain-text variables such as
 `CLERK_PUBLISHABLE_KEY`; values explicitly declared in `wrangler.toml` still win.
@@ -133,12 +132,12 @@ npx wrangler d1 create radar-db-staging
 #    → paste the id into [[env.staging.d1_databases]] database_id
 
 # 2. Schema. Migrations are not part of a deploy — see below.
-npx wrangler d1 migrations apply radar-db-staging --remote --env staging
+npm run db:migrate
 
 # 3. Secrets. Staging gets its own, not production's.
-npx wrangler secret put CLERK_SECRET_KEY     --env staging
-npx wrangler secret put CLERK_JWT_KEY        --env staging
-npx wrangler secret put QUOTA_BYPASS_TOKEN   --env staging
+npx wrangler secret put CLERK_SECRET_KEY
+npx wrangler secret put CLERK_JWT_KEY
+npx wrangler secret put QUOTA_BYPASS_TOKEN
 #    TURNSTILE_SECRET_KEY only once a staging widget exists — REQUIRE_TURNSTILE
 #    is "false" until then, deliberately. See docs/DECISIONS/0008.
 
@@ -151,14 +150,14 @@ npx wrangler secret put QUOTA_BYPASS_TOKEN   --env staging
 #      curl -sI https://staging.radar.hackthe.world/ | head -1   # expect a redirect to the Access login
 
 # 5. Deploy.
-npx wrangler deploy --env staging
+npm run deploy
 ```
 
-`wrangler deploy --env staging` is safe in a way that a bare `wrangler deploy`
-is not: the `--env` flag targets the `hacktheworld-radar-staging` Worker, which
-serves no production traffic. **A bare `npx wrangler deploy` targets
-production** — do not run it. Production deploys come from pushing `master`, and
-nothing else.
+On this branch a bare `npx wrangler deploy` is the same thing as
+`npm run deploy`: the config names one Worker and there is nothing else for it
+to reach. That is the point of splitting the config per branch — the safe
+command and the lazy command became the same command, so there is no longer a
+version of this sentence that has to be remembered under pressure.
 
 ### Two things Access changes
 
@@ -223,8 +222,6 @@ D1, so a schema change is a deliberate, separate step:
 
 ```bash
 npm run db:migrate          # production
-npm run db:migrate:staging  # staging
-npm run db:migrate:staging  # staging (the `beta` branch deploys here)
 npm run db:migrate:local    # local
 ```
 

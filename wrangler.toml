@@ -27,7 +27,15 @@
 # npx wrangler d1 migrations apply radar-db-staging --remote
 # ---------------------------------------------------------------------------
 
+#:schema node_modules/wrangler/config-schema.json
+
 name = "hacktheworld-radar-staging"
+main = "backend/src/index.ts"
+compatibility_date = "2026-07-31"
+compatibility_flags = ["nodejs_compat"]
+# Vars already on this Worker survive a deploy that does not mention them, so a
+# value set by hand in the dashboard is not silently stripped on the next push.
+keep_vars = true
 
 
 # ---------------------------------------------------------------------------
@@ -47,6 +55,9 @@ run_worker_first = true
 
 [observability]
 enabled = true
+
+[placement]
+mode = "smart"
 
 
 # ---------------------------------------------------------------------------
@@ -79,6 +90,16 @@ PUBLIC_BASE_URL = "https://staging.radar.hackthe.world"
 # fail. Enabling REQUIRE_TURNSTILE before that would block guest scans.
 
 REQUIRE_TURNSTILE = "false"
+# Clerk publishable key. Public by design: it is served to every browser that
+# loads the page, which is why it lives here in plain text next to the Turnstile
+# site key rather than in `wrangler secret`. The matching CLERK_SECRET_KEY is a
+# secret and is set out of band — it is never in this file.
+#
+# This is the same Clerk instance the live site uses, so accounts are shared
+# between the two. Clerk validates the `azp` claim against the origin, so
+# `https://staging.radar.hackthe.world` has to be an allowed origin on that
+# instance or every sign-in here fails with a 401 that looks like a Radar bug.
+CLERK_PUBLISHABLE_KEY = "pk_live_Y2xlcmsucmFkYXIuaGFja3RoZS53b3JsZCQ"
 
 ADMIN_CLERK_USER_IDS = "user_3HQ63ghjmAWa30EYuWCQyrWgilg"
 
