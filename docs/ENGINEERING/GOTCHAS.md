@@ -22,6 +22,46 @@ nobody has stepped on yet).
 
 ---
 
+## [2026-08-06] critical: a hand deploy fused production into staging and took the site down
+
+`radar.hackthe.world` stopped resolving. The cause was not DNS.
+
+A hand deploy landed **staging's environment under production's name**. The
+`hacktheworld-radar` Worker came back with `ENVIRONMENT=staging`,
+`PUBLIC_BASE_URL` pointing at staging, its `DB` binding swapped to
+`radar-db-staging`, its `SELF` service binding pointing at the *staging*
+Worker, and `staging.radar.hackthe.world` attached to it as a custom domain.
+`radar.hackthe.world` was left with no custom domain at all, which is why the
+site went dark — and the only reason real users did not spend the afternoon
+writing scans into the staging database. `radar-db` (98 scans) was never
+touched; five scans landed in `radar-db-staging` instead.
+
+**Three things hid it.**
+
+`keep_vars = true` preserved the production-only vars, so `CLERK_PUBLISHABLE_KEY`
+and `TURNSTILE_SITE_KEY` were still sitting there and the Worker looked
+correctly configured at a glance. The wildcard `A *.hackthe.world` in the zone
+looks like it should cover the hostname, but RFC 4592 says a wildcard does not
+apply to a name that already exists as a node — and `radar.hackthe.world` has MX
+and TXT records from the mail setup, so it resolves to NODATA for A/AAAA. The
+comment in `wrangler.toml` claiming "the zone already has a proxied
+`*.hackthe.world` record, so this route attaches without creating DNS" was
+therefore wrong for this hostname specifically, and had been wrong the whole
+time. And `wrangler deploy` with several environments defined warns that no
+target was named and then deploys the top level regardless — a warning nobody
+reads at the bottom of a successful deploy.
+
+**Fixed by** removing the `[env.beta]` block entirely (`beta` naming both a
+branch and an environment is how the wires got crossed), routing every hand
+deploy through `npm run deploy:production` / `npm run deploy:staging` which
+refuse to run from the wrong branch, and passing `--env=` explicitly for
+production so the empty environment is stated rather than implied.
+
+**If it happens again:** the tell is `env.SELF` or `env.DB` on one Worker
+naming the other. Check with
+`GET /accounts/{id}/workers/scripts/{name}/settings` — not the dashboard
+overview, which does not show binding targets.
+
 ## [2026-08-06] medium: every Turnstile failure blamed the visitor's browser
 **Cause:** `mountTurnstile`'s `error-callback` took no argument and threw
 Cloudflare's error code away. Every failure then fell through the same path —

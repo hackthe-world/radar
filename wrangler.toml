@@ -1,8 +1,35 @@
 #:schema node_modules/wrangler/config-schema.json
 #
 # THE ONE AND ONLY wrangler config for Radar.
-# One Worker, one deploy: `backend/` is the Worker, `frontend/` is the ASSETS binding.
+# `backend/` is the Worker, `frontend/` is the ASSETS binding.
 # There is no Cloudflare Pages project. If you think there is, your context is stale.
+#
+# ===========================================================================
+# TWO WORKERS. NOTHING ELSE. THEY DO NOT TOUCH EACH OTHER.
+# ===========================================================================
+#
+#   hacktheworld-radar          radar.hackthe.world          radar-db
+#     ← ships from master, and only from master
+#
+#   hacktheworld-radar-staging  staging.radar.hackthe.world  radar-db-staging
+#     ← ships from beta, and only from beta
+#
+# Neither has a service binding to the other. Each `SELF` points back at its
+# own name, which is not a link between them — it is how a Worker fetches its
+# own hostname without the subrequest skipping the Worker and hitting a 522.
+# If you ever see `service = "hacktheworld-radar-staging"` in the top-level
+# block, or the reverse, production and staging have been fused. That is the
+# outage of 2026-08-06.
+#
+# Deploy through `npm run deploy:production` / `npm run deploy:staging`, which
+# refuse to run from the wrong branch. A bare `wrangler deploy` reads the
+# top-level config and moves PRODUCTION traffic from whatever branch you happen
+# to be standing on — that is what took the site down.
+#
+# There is no beta environment. There was, and `beta` meaning both a branch and
+# an environment is precisely how staging's config ended up deployed under
+# production's name. The branch is called beta; the environment it deploys is
+# called staging; there is no third Worker.
 
 name = "hacktheworld-radar"
 main = "backend/src/index.ts"
@@ -84,50 +111,9 @@ binding = "SELF"
 service = "hacktheworld-radar"
 
 # ---------------------------------------------------------------------------
-# Beta. A workers.dev scratch deploy. Never points at prod.
-#
-# It shares staging's database rather than owning one. `radar-db-beta` was
-# specified, never created, and sat here as a placeholder id that would have
-# failed on first contact — while branch pushes deploy to staging, so beta is
-# reached by hand or not at all. A third database nobody migrates is a third
-# way to be surprised; one non-production database that every non-production
-# deploy exercises is the point of having a rehearsal at all.
-#
-# The consequence is real and intended: beta writes into staging's data. Nothing
-# here is precious, but do not read a staging scan as untouched by beta.
-# ---------------------------------------------------------------------------
-[env.beta]
-name = "hacktheworld-radar-beta"
-
-[env.beta.assets]
-directory = "./frontend"
-binding = "ASSETS"
-not_found_handling = "single-page-application"
-run_worker_first = true
-
-[env.beta.observability]
-enabled = true
-
-[env.beta.vars]
-ENVIRONMENT = "beta"
-PUBLIC_BASE_URL = "https://hacktheworld-radar-beta.inds-space.workers.dev"
-REQUIRE_TURNSTILE = "false"
-
-[[env.beta.d1_databases]]
-binding = "DB"
-database_name = "radar-db-staging"
-database_id = "8abd7ad2-8e38-43f5-9191-80d0ae360e69"
-migrations_dir = "backend/migrations"
-
-[[env.beta.services]]
-binding = "SELF"
-service = "hacktheworld-radar-beta"
-
-# ---------------------------------------------------------------------------
 # Staging. A production rehearsal on a real hostname, behind Cloudflare Access.
 #
-# Beta above is a workers.dev scratch deploy. This is different on purpose: it
-# runs on the same zone as production, so the things that only break on a real
+# It runs on the same zone as production, so the things that only break on a real
 # custom domain — the Clerk `azp` check against PUBLIC_BASE_URL, the Turnstile
 # widget's hostname allowlist, the self-scan through the SELF binding, cookie
 # scope — break here first instead of in production.

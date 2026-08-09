@@ -46,7 +46,7 @@ import { spawnSync } from 'node:child_process';
  * to this table in a reviewed commit, not a dashboard field nobody can diff.
  */
 const TRAFFIC_BRANCHES = new Map([
-  ['master', { label: 'production', env: null }],
+  ['master', { label: 'production', env: '' }],
   ['beta', { label: 'staging', env: 'staging' }],
 ]);
 
@@ -71,8 +71,12 @@ if (!inWorkersBuilds) {
 
 const target = TRAFFIC_BRANCHES.get(branch);
 
+// Production passes `--env=` — the empty environment, stated rather than
+// implied. wrangler warns when several environments exist and none was named,
+// then deploys the top level regardless; saying it out loud means a typo in the
+// environment name fails instead of quietly becoming production.
 const args = target
-  ? ['wrangler', 'deploy', ...(target.env === null ? [] : ['--env', target.env])]
+  ? ['wrangler', 'deploy', `--env=${target.env}`]
   : ['wrangler', 'versions', 'upload'];
 
 console.log(

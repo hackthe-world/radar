@@ -13,27 +13,31 @@ is all.
 
 ## Bindings
 
-| Binding | Type | Production | Staging | Beta |
-|---|---|---|---|---|
-| `DB` | D1 | `radar-db` (`cfebb7c8-e210-4f1b-95f5-941ef00a0271`) | `radar-db-staging` (`8abd7ad2-8e38-43f5-9191-80d0ae360e69`) | `radar-db-staging` — shared with staging, see below |
-| `ASSETS` | Static assets | `./frontend` | `./frontend` | `./frontend` |
-| `SELF` | Service binding → this same Worker | `hacktheworld-radar` | `hacktheworld-radar-staging` | `hacktheworld-radar-beta` |
-| `EMAIL` | Cloudflare Email Sending | recipient hardcoded to `team@radar.hackthe.world` | not configured — staging must not send mail to a real inbox | not configured |
+Two Workers. Every row below differs between them, and none of them crosses.
+
+| Binding | Type | Production — `hacktheworld-radar` | Staging — `hacktheworld-radar-staging` |
+|---|---|---|---|
+| `DB` | D1 | `radar-db` (`cfebb7c8-e210-4f1b-95f5-941ef00a0271`) | `radar-db-staging` (`8abd7ad2-8e38-43f5-9191-80d0ae360e69`) |
+| `ASSETS` | Static assets | `./frontend` | `./frontend` |
+| `SELF` | Service binding → **its own** Worker | `hacktheworld-radar` | `hacktheworld-radar-staging` |
+| `EMAIL` | Cloudflare Email Sending | recipient hardcoded to `team@radar.hackthe.world` | not configured — staging must not send mail to a real inbox |
+
+**Neither Worker has a service binding to the other, and neither may acquire
+one.** `SELF` names the Worker it lives on; that is a loop, not a link. A
+production `SELF` pointing at `hacktheworld-radar-staging` is the signature of
+the 2026-08-06 outage — see GOTCHAS.
 
 `SELF` exists for one reason: a Worker cannot fetch its own hostname. The
 subrequest bypasses the Worker and goes to the origin, which on a Workers-only
 domain does not exist, so it returns 522 — and Radar graded that error page.
 Same-host scan requests go through the binding instead.
 
-There is **one** non-production database, `radar-db-staging`, and both staging
-and beta bind to it. `radar-db-beta` was specified and never created; beta is a
-workers.dev scratch deploy reached by hand, while branch pushes go to staging,
-so a third database would be one nobody remembers to migrate — and a schema
-that is behind is worse than one that is shared. The trade is that beta writes
-into staging's data, which is intended: do not read a staging scan as untouched
-by beta.
-
-One migration command covers both. There is deliberately no `db:migrate:beta`:
+There is **one** non-production database, `radar-db-staging`, and one Worker
+binds to it. `radar-db-beta` was specified and never created, and the `beta`
+*environment* it belonged to no longer exists — `beta` naming both a git branch
+and a wrangler environment is how staging's config ended up deployed under
+production's name. The branch is called `beta`; the environment it deploys is
+called `staging`; there is no third Worker and no third database.
 
 ```bash
 npm run db:migrate:staging

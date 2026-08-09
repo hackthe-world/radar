@@ -17,6 +17,8 @@
     "test:watch": "vitest",
     "validate": "npm run typecheck && node scripts/check-contracts.mjs && node scripts/check-surfaces.mjs && node scripts/check-banned-words.mjs",
     "ci:deploy": "node scripts/ci-deploy.mjs",
+    "deploy:production": "node scripts/deploy.mjs production",
+    "deploy:staging": "node scripts/deploy.mjs staging",
     "db:migrate": "wrangler d1 migrations apply radar-db --remote",
     "db:migrate:local": "wrangler d1 migrations apply radar-db --local",
     "db:migrate:staging": "wrangler d1 migrations apply radar-db-staging --remote --env staging",
