@@ -22,9 +22,20 @@ nobody has stepped on yet).
 
 ---
 
-## [2026-08-06] critical: a hand deploy fused production into staging and took the site down
+## [2026-08-09] critical: a hand deploy fused production into staging and took the site down for three days
 
-`radar.hackthe.world` stopped resolving. The cause was not DNS.
+`radar.hackthe.world` stopped serving on **2026-08-06** and was still down when
+it was noticed on **2026-08-09**. Nothing alerted. The last real production scan
+landed at 2026-08-06T20:04:48Z; the bad deploys ran between 20:44 and 21:15Z the
+same day; five scans went into `radar-db-staging` before the hostname went dark
+at ~21:00Z, and after that there was no traffic at all to notice.
+
+Three days of silence is the finding. A deploy pipeline that can put a Worker
+into a state where the site answers nothing, and nobody learns about it until
+somebody happens to open the page, is not a deploy pipeline — see the canary
+note at the end of this entry.
+
+The cause was not DNS.
 
 A hand deploy landed **staging's environment under production's name**. The
 `hacktheworld-radar` Worker came back with `ENVIRONMENT=staging`,
@@ -60,7 +71,15 @@ production so the empty environment is stated rather than implied.
 **If it happens again:** the tell is `env.SELF` or `env.DB` on one Worker
 naming the other. Check with
 `GET /accounts/{id}/workers/scripts/{name}/settings` — not the dashboard
-overview, which does not show binding targets.
+overview, which does not show binding targets. A reattached custom domain in
+front of a Worker that is still misconfigured answers **522 or 530**, not a
+Radar page: the request reaches the edge, finds no Worker actually bound, and
+falls through to an origin that does not exist.
+
+**Still open:** nothing watches production. The three-day gap was not a slow
+diagnosis, it was an absent signal. One scheduled request to
+`https://radar.hackthe.world/api/health` that alerts on a non-200 would have
+turned this into a twenty-minute incident.
 
 ## [2026-08-06] medium: every Turnstile failure blamed the visitor's browser
 **Cause:** `mountTurnstile`'s `error-callback` took no argument and threw
