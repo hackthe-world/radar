@@ -1,88 +1,54 @@
 #!/usr/bin/env node
 /**
- * The only sanctioned way to deploy Radar by hand.
+ * Deploy this branch's Worker.
  *
- * Radar has exactly two Workers and they must never be able to touch each
- * other's traffic, data or hostname:
+ * There is nothing to choose. `wrangler.toml` on this branch describes exactly
+ * one Worker — `hacktheworld-radar-staging` on `staging.radar.hackthe.world`
+ * against `radar-db-staging` — and no wrangler environments at all. So
+ * `wrangler deploy` has a single possible target and no flag can redirect it.
  *
- *   hacktheworld-radar          radar.hackthe.world          radar-db
- *   hacktheworld-radar-staging  staging.radar.hackthe.world  radar-db-staging
+ * That is the whole design, and it replaced a guard that tried to do the same
+ * job with a branch check and an `--env` table. The guard was the weaker idea:
+ * it depended on somebody typing the sanctioned command, while a bare
+ * `wrangler deploy` sat right there reading a config that could still name
+ * another Worker. Take the other Worker out of the file and the mistake stops
+ * being possible rather than merely discouraged.
  *
- * wrangler cannot enforce that on its own. `wrangler deploy` reads the
- * top-level config and moves production traffic no matter which branch you are
- * standing on — it has no concept of a branch at all. So the branch check lives
- * here, and it is the reason this file exists.
- *
- * On 2026-08-06 a hand deploy put staging's environment onto production's name.
- * The production Worker came back with ENVIRONMENT=staging, PUBLIC_BASE_URL
- * pointing at staging, its D1 binding swapped to radar-db-staging, its SELF
- * binding pointing at the staging Worker, and staging.radar.hackthe.world
- * attached to it as a custom domain. radar.hackthe.world had no custom domain
- * left, so the public site stopped resolving — which is the only reason real
- * users did not spend the afternoon writing scans into the staging database.
- * `keep_vars = true` hid half of it, because the production-only vars survived
- * and made the Worker look correctly configured at a glance.
- *
- * Refusing is cheap. A deploy that does not happen costs a command; a deploy
- * that happens to the wrong Worker costs the afternoon that produced this file.
+ * The branch check below is therefore a courtesy, not the boundary. It catches
+ * "I am on a feature branch and did not mean to publish this to a shared
+ * hostname". If it ever disagrees with the config file, the config file wins,
+ * because the config file is what wrangler actually reads.
  */
 
 import { spawnSync } from 'node:child_process';
 
-/** Which branch is allowed to move which Worker, and how wrangler is told. */
-const TARGETS = new Map([
-  // `--env=""` is not decoration. With more than one environment defined,
-  // a bare `wrangler deploy` warns that no target was specified and then
-  // deploys the top level anyway. Naming the empty environment turns an
-  // implicit default into a stated intent, and makes a mistyped `--env` fail
-  // loudly instead of silently landing on production.
-  ['production', { branch: 'master', worker: 'hacktheworld-radar', host: 'radar.hackthe.world', args: ['--env='] }],
-  ['staging', { branch: 'beta', worker: 'hacktheworld-radar-staging', host: 'staging.radar.hackthe.world', args: ['--env', 'staging'] }],
-]);
-
-const requested = process.argv[2];
-const target = TARGETS.get(requested ?? '');
-
-if (target === undefined) {
-  console.error(`deploy: expected "production" or "staging", got ${requested ? `"${requested}"` : 'nothing'}.
-
-  npm run deploy:production   master -> hacktheworld-radar
-  npm run deploy:staging      beta   -> hacktheworld-radar-staging`);
-  process.exit(1);
-}
+/** The branch whose contents this hostname is supposed to be serving. */
+const BRANCH = 'beta';
 
 const head = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' });
-if (head.status !== 0) {
-  console.error('deploy: could not read the current git branch. Refusing to guess which Worker you meant.');
-  process.exit(1);
-}
-const branch = head.stdout.trim();
+const branch = head.status === 0 ? head.stdout.trim() : '';
 
-if (branch !== target.branch) {
-  console.error(`deploy: refusing to deploy ${requested} from "${branch}".
+if (branch !== BRANCH) {
+  console.error(`deploy: you are on "${branch || '(unknown)'}", not "${BRANCH}".
 
-${target.worker} ships from "${target.branch}" and nowhere else. You are on "${branch}".
+staging.radar.hackthe.world serves "${BRANCH}". Deploying from here publishes
+whatever is in this working tree to a hostname other people read.
 
-  git switch ${target.branch} && git pull && npm run deploy:${requested}
+  git switch ${BRANCH} && git pull && npm run deploy
 
-If "${branch}" genuinely holds what ${target.host} should serve, merge it into
-${target.branch} first. That is what the branch is for — the review happens in the
-merge, not in the deploy.`);
-  process.exit(1);
+Pass --force if you know that is what you want.`);
+  if (!process.argv.includes('--force')) process.exit(1);
+  console.warn('deploy: --force given, continuing off-branch.\n');
 }
 
-// Dirty tree is a warning, not a refusal: an operator recovering an outage may
-// need to deploy a fix that is not committed yet, and blocking that would make
-// this script the thing standing between the site and being up. Say it loudly
-// so nobody deploys a stray edit without noticing.
 const status = spawnSync('git', ['status', '--porcelain'], { encoding: 'utf8' });
 if (status.status === 0 && status.stdout.trim() !== '') {
-  console.warn(`deploy: WARNING — uncommitted changes in the working tree. ${target.host} will serve exactly what is on disk, including anything you have not committed.\n`);
+  console.warn('deploy: WARNING — uncommitted changes. The deploy serves what is on disk, not what is committed.\n');
 }
 
-console.log(`deploy: ${branch} -> ${target.worker} (${target.host}). Traffic will move.\n`);
+console.log('deploy: hacktheworld-radar-staging -> staging.radar.hackthe.world\n');
 
-const result = spawnSync('npx', ['wrangler', 'deploy', ...target.args], {
+const result = spawnSync('npx', ['wrangler', 'deploy'], {
   stdio: 'inherit',
   shell: process.platform === 'win32',
 });
