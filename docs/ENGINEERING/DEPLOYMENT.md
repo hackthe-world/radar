@@ -11,7 +11,7 @@ owner: backend
 
 | Branch | Command it runs | Result |
 |---|---|---|
-| `master` | `wrangler deploy` | **production traffic moves** |
+| `master` | `wrangler deploy --env=` | **production traffic moves** |
 | `beta` | `wrangler deploy --env staging` | **staging traffic moves** |
 | anything else | `wrangler versions upload` | a preview URL, no traffic moves |
 
@@ -51,6 +51,20 @@ uploaded version", because the latest upload is usually a preview from a branch.
 Use `npx wrangler secret put`, which attaches the secret to the current
 deployment rather than promoting a preview. If you do use the dashboard, push
 `master` immediately afterwards.
+
+**By hand, use the guarded scripts and nothing else:**
+
+```
+npm run deploy:production   # refuses unless you are on master
+npm run deploy:staging      # refuses unless you are on beta
+```
+
+They exist because `wrangler deploy` has no concept of a branch, and because on
+2026-08-06 a hand deploy put staging's environment onto production's name and
+took `radar.hackthe.world` off the internet. See GOTCHAS. Note the `--env=` on
+production: with more than one environment defined, a bare `wrangler deploy`
+warns that no target was named and deploys the top level anyway. Naming the
+empty environment turns that default into a stated intent.
 
 Nobody runs `wrangler deploy` by hand against production. If you find yourself
 about to, stop — the deployed state must be explainable from git, and a manual
@@ -210,7 +224,7 @@ D1, so a schema change is a deliberate, separate step:
 ```bash
 npm run db:migrate          # production
 npm run db:migrate:staging  # staging
-npm run db:migrate:beta     # beta
+npm run db:migrate:staging  # staging (the `beta` branch deploys here)
 npm run db:migrate:local    # local
 ```
 

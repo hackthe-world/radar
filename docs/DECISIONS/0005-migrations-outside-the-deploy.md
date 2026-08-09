@@ -22,7 +22,7 @@ command:
 
 ```bash
 npm run db:migrate          # production
-npm run db:migrate:beta     # beta
+npm run db:migrate:staging  # staging (the `beta` branch deploys here)
 npm run db:migrate:local    # local
 ```
 
