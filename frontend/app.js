@@ -46,6 +46,49 @@ const categoryNames = {
   technology: "Technology",
 };
 
+/*
+ * Inline SVG, drawn from the same stroke vocabulary so the row of share
+ * buttons reads as one set. Inline because a strict CSP with no external
+ * origins is the policy Radar scores itself against — an icon font or a
+ * sprite fetched from a CDN would cost a directive to save a few bytes.
+ */
+const ICONS = {
+  download: '<svg class="icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8m0 0 3-3m-3 3L5 7M2.5 13h11"/></svg>',
+  link: '<svg class="icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.6 9.4a2.5 2.5 0 0 0 3.6 0l2-2a2.5 2.5 0 0 0-3.5-3.6l-.6.6"/><path d="M9.4 6.6a2.5 2.5 0 0 0-3.6 0l-2 2a2.5 2.5 0 0 0 3.5 3.6l.6-.6"/></svg>',
+  x: '<svg class="icon" viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M12.4 1.6h2.1L9.9 6.9l5.4 7.5h-4.2L7.8 10l-3.8 4.4H1.9l4.9-5.6-5.2-7.2h4.3l3 4.1 3.5-4.1Zm-.7 11.5h1.2L5.3 2.8H4l7.7 10.3Z"/></svg>',
+  reddit: '<svg class="icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="9.7" r="5"/><circle cx="11.9" cy="3.1" r="1.2"/><path d="M8 4.7 10.8 3"/><path d="M6.3 9.3h.01M9.7 9.3h.01" stroke-width="1.9"/><path d="M6.2 11.5c.5.4 1.1.6 1.8.6s1.3-.2 1.8-.6"/></svg>',
+  lock: '<svg class="icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="7" width="9.6" height="6.4" rx="1.6"/><path d="M5.5 7V5.3a2.5 2.5 0 0 1 5 0V7"/></svg>',
+  chevron: '<svg class="icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>',
+};
+
+const STATUS_ICONS = {
+  pass: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="m5.4 8.2 1.9 1.9 3.4-3.9"/></svg>',
+  warn: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.9v3.5M8 10.9h.01"/></svg>',
+  fail: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="m6 6 4 4M10 6l-4 4"/></svg>',
+  info: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.5v3.4M8 5.2h.01"/></svg>',
+};
+
+/*
+ * The check list lost its filter pills to the new layout, so each row carries
+ * its category as a short code instead. It is the same grouping, readable
+ * without a control to operate.
+ */
+const categoryCodes = {
+  transport: "TLS",
+  headers: "Headers",
+  csp: "CSP",
+  cookies: "Cookies",
+  content: "Content",
+  cors: "CORS",
+  disclosure: "Disclosure",
+  technology: "Tech",
+};
+
+/* Sentence case. "FAIL" shouted at somebody about their own website. */
+const statusWords = { pass: "Passed", warn: "Warning", fail: "Failed", info: "Info" };
+
+const statusKey = (status) => (statusWords[status] ? status : "info");
+
 let cataloguePromise;
 let clerkPromise;
 let clerkObserved = false;
@@ -93,6 +136,20 @@ function currentSurface() {
 export function formatDate(epochSeconds) {
   if (!epochSeconds) return "Permanent";
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(epochSeconds * 1000));
+}
+
+/**
+ * The scan time, split so the header can set date, time and duration as three
+ * segments with a separator between them. Two formatters rather than slicing
+ * `formatDate`'s output — where the comma falls between date and time is a
+ * property of the locale, not something to pattern-match.
+ */
+export function scannedAtParts(epochSeconds) {
+  const when = new Date(epochSeconds * 1000);
+  return {
+    date: new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(when),
+    time: new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(when),
+  };
 }
 
 export function accountDisplayName(user) {
@@ -1167,7 +1224,7 @@ function badgeBlock(report) {
   const reportUrl = `${location.origin}/scan/${encodeURIComponent(report.id)}`;
   const markdown = `[![Radar security grade](${badgeUrl})](${reportUrl})`;
 
-  return `<section class="section badge-block" aria-labelledby="badge-title">
+  return `<section class="report-extra badge-block" aria-labelledby="badge-title">
     <p class="section-kicker">Badge</p>
     <h2 id="badge-title">Grade ${escapeHtml(report.score.grade)} — put it on the README.</h2>
     <p class="section-lead">The badge reads your latest grade each time it loads, so it stays honest without you doing anything. It never shows a grade below B, on any site.</p>
@@ -1204,16 +1261,19 @@ function bindBadgeBlock(report) {
 }
 
 function shareBlock() {
-  return `<section class="share-block" id="share-result" aria-labelledby="share-result-title">
-    <p class="section-kicker">Share result</p>
-    <h2 id="share-result-title">Post the score card.</h2>
-    <p class="share-lead">A 1200&times;630 PNG, ready for any timeline. It carries the website, the score, the grade and the tally — never a finding or a piece of evidence.</p>
+  /*
+   * No kicker, no headline, no lead. The card carries the website, the score,
+   * the grade and the tally in the artefact itself — a paragraph above it
+   * describing a picture that is already on screen was furniture, and it was
+   * pushing the buttons people came for below the fold.
+   */
+  return `<section class="share-block" id="share-result" aria-label="Score card">
     <canvas class="share-card" id="score-card" role="img" aria-label=""></canvas>
     <div class="share-actions">
-      <button class="button" type="button" id="download-score-card">Download score card</button>
-      <button class="button button-quiet" type="button" id="copy-report-link">Copy report link</button>
-      <button class="button button-quiet share-x" type="button" id="share-on-x"><i class="share-glyph" aria-hidden="true">&#120143;</i> Share on X</button>
-      <button class="button button-quiet share-reddit" type="button" id="share-on-reddit">Share on Reddit</button>
+      <button class="button" type="button" id="download-score-card">${ICONS.download} Download score card</button>
+      <button class="button button-quiet" type="button" id="copy-report-link">${ICONS.link} Copy report link</button>
+      <button class="button button-quiet share-x" type="button" id="share-on-x">${ICONS.x} Share on X</button>
+      <button class="button button-quiet share-reddit" type="button" id="share-on-reddit">${ICONS.reddit} Share on Reddit</button>
     </div>
     <p class="share-note" id="share-note" aria-live="polite"></p>
   </section>`;
@@ -1315,7 +1375,7 @@ const unscannableCopy = {
  * the cost of getting the list slightly wrong is zero.
  */
 const EXPIRY_CHOICES = [
-  { value: "permanent", label: "Never — keep it permanent", hours: null },
+  { value: "permanent", label: "Never", hours: null },
   { value: "1", label: "In 1 hour", hours: 1 },
   { value: "24", label: "In 24 hours", hours: 24 },
   { value: "168", label: "In 7 days", hours: 168 },
@@ -1337,17 +1397,31 @@ function expiryStatusText(expiresAt) {
  * showing the *current* setting would have to invent an answer for a link
  * whose expiry was set before these presets existed, or set by an older one.
  */
-function expiryNotice(payload) {
-  const status = `<span class="expiry-status">${escapeHtml(expiryStatusText(payload.expiresAt))}</span>`;
-  if (!payload.canSetExpiry) return `<div class="notice" id="expiry-notice">${status}</div>`;
+/*
+ * Which preset, if any, describes the lifetime in force. A permanent link is
+ * exactly "Never", so the select can show the truth. An expiry set before these
+ * presets existed matches nothing and falls back to the placeholder rather than
+ * rounding itself to the nearest option and misreporting when the link dies.
+ */
+export function currentExpiryChoice(expiresAt, createdAt) {
+  if (expiresAt === null || expiresAt === undefined) return "permanent";
+  if (!createdAt) return "";
+  const hours = Math.round((expiresAt - createdAt) / 3600);
+  return EXPIRY_CHOICES.find((choice) => choice.hours === hours)?.value ?? "";
+}
 
-  return `<div class="notice notice-split" id="expiry-notice">
+function expiryNotice(payload) {
+  const status = `<span class="expiry-status">${ICONS.lock}<span class="expiry-text">${escapeHtml(expiryStatusText(payload.expiresAt))}</span></span>`;
+  if (!payload.canSetExpiry) return `<div class="expiry-bar" id="expiry-notice">${status}</div>`;
+
+  const selected = currentExpiryChoice(payload.expiresAt, payload.createdAt);
+  return `<div class="expiry-bar" id="expiry-notice">
     ${status}
     <label class="expiry-control">
       <span>Expire this link</span>
       <select id="expiry-select">
-        <option value="" selected disabled>Choose…</option>
-        ${EXPIRY_CHOICES.map((choice) => `<option value="${escapeHtml(choice.value)}">${escapeHtml(choice.label)}</option>`).join("")}
+        <option value="" ${selected ? "" : "selected"} disabled>Choose…</option>
+        ${EXPIRY_CHOICES.map((choice) => `<option value="${escapeHtml(choice.value)}" ${choice.value === selected ? "selected" : ""}>${escapeHtml(choice.label)}</option>`).join("")}
       </select>
     </label>
   </div>`;
@@ -1356,7 +1430,7 @@ function expiryNotice(payload) {
 function bindExpiryControl(payload) {
   const select = document.querySelector("#expiry-select");
   if (!select) return;
-  const status = document.querySelector("#expiry-notice .expiry-status");
+  const status = document.querySelector("#expiry-notice .expiry-text");
 
   select.addEventListener("change", async () => {
     const choice = EXPIRY_CHOICES.find((item) => item.value === select.value);
@@ -1380,7 +1454,6 @@ function bindExpiryControl(payload) {
       status.textContent = `${previous} That change did not save — ${error.message}`;
     } finally {
       select.disabled = false;
-      select.selectedIndex = 0;
     }
   });
 }
@@ -1433,8 +1506,8 @@ function renderReport(payload) {
     return;
   }
 
-  const categories = [...new Set(report.findings.map((finding) => finding.category))];
   const notes = report.meta?.notes || [];
+  const scanned = scannedAtParts(createdAt || Date.parse(report.scannedAt) / 1000);
   main.innerHTML = `<section class="page-shell"><div class="container">
     ${/* The card is the thing people take away and post. Putting it under the
           findings meant it was only ever found by whoever scrolled the whole
@@ -1443,38 +1516,40 @@ function renderReport(payload) {
           the headline made it read as a separate offer rather than as the
           result itself. One box: the grade, and the object that carries it. */ ""}
     <div class="report-headline">
+      ${/* No kicker. The website's name is the heading, and "Website security
+            audit" was a label for a page that says so everywhere else. The score
+            leaves this line too — it was set twice within 200px of itself, and
+            the grade block is the one that carries it. */ ""}
       <div class="report-hero">
-        <div class="report-target"><p class="section-kicker">Website security audit</p><h1>${escapeHtml(report.target.host)}</h1><div class="report-meta"><span>Score ${report.score.total}/${report.score.max}</span><span>Scanned ${escapeHtml(formatDate(createdAt || Date.parse(report.scannedAt) / 1000))}</span><span>${Math.round(report.durationMs / 100) / 10}s</span></div></div>
+        <div class="report-target"><h1>${escapeHtml(report.target.host)}</h1><div class="report-meta"><span>Scanned ${escapeHtml(scanned.date)}</span><span>${escapeHtml(scanned.time)}</span><span>${Math.round(report.durationMs / 100) / 10}s</span></div></div>
         <div class="report-grade"><strong>${escapeHtml(report.score.grade)}</strong><span>${report.score.total} / ${report.score.max}</span></div>
       </div>
       ${shareBlock()}
+      ${expiryNotice(payload)}
     </div>
-    ${expiryNotice(payload)}
     ${notes.map((note) => `<div class="notice notice-danger">${escapeHtml(note)}</div>`).join("")}
-    <div class="report-summary">
-      <div class="summary-stat"><strong>${report.summary.passed}</strong><span>Passed</span></div>
-      <div class="summary-stat"><strong>${report.summary.warnings}</strong><span>Warnings</span></div>
-      <div class="summary-stat"><strong>${report.summary.failed}</strong><span>Failed</span></div>
-      <div class="summary-stat"><strong>${report.summary.informational}</strong><span>Informational</span></div>
-    </div>
-    <div class="filters" aria-label="Finding filters">
-      <button class="filter" type="button" data-category="all" aria-pressed="true">All findings</button>
-      ${categories.map((category) => `<button class="filter" type="button" data-category="${escapeHtml(category)}" aria-pressed="false">${escapeHtml(categoryNames[category] || category)}</button>`).join("")}
+    ${/* The tally that was here is on the score card a few hundred pixels up,
+          and the count below is the same information as a heading. The category
+          filters go with it: eight pills to hide rows from a list of thirteen
+          cost more attention than reading the thirteen. Each row carries its
+          category instead. */ ""}
+    <div class="checks-head">
+      <h2>Checks <span class="checks-count">${report.findings.length}</span></h2>
+      <button class="checks-toggle" type="button" id="expand-all" aria-expanded="false">Expand all ${ICONS.chevron}</button>
     </div>
     <div class="findings">
-      ${report.findings.map((finding, index) => renderFinding(finding, index, report.limits)).join("")}
+      ${report.findings.map((finding) => renderFinding(finding, report.limits)).join("")}
     </div>
     ${report.limits.evidenceWithheld ? `<div class="notice">${report.limits.evidenceWithheld} evidence details are hidden on this plan. <a href="/plus" data-link>See Plus early access.</a></div>` : ""}
-    <section class="section"><p class="section-kicker">Technology and metadata</p><div class="card-grid">
+    <section class="report-tech"><p class="section-kicker">Technology and metadata</p><div class="card-grid">
       <article class="card"><h3>Technology</h3><p>Server: ${escapeHtml(report.technology.server || "Not detected")}<br>CDN: ${escapeHtml(report.technology.cdn || "Not detected")}<br>Frameworks: ${escapeHtml(report.technology.frameworks?.join(", ") || "Not detected")}</p></article>
       <article class="card"><h3>Response</h3><p>HTTP status: ${escapeHtml(report.meta.httpStatus ?? "Unknown")}<br>Final URL: ${escapeHtml(report.target.finalUrl || report.target.url)}</p></article>
       <article class="card"><h3>Engine</h3><p>Version: ${escapeHtml(report.engineVersion)}<br>Audit ID: ${escapeHtml(report.id)}</p></article>
     </div></section>
-    ${badgeBlock(report)}
-    ${wallBlock(report, payload)}
+    ${reportExtras(badgeBlock(report), wallBlock(report, payload))}
   </div></section>`;
   bindLinks();
-  bindFilters();
+  bindChecksToggle();
   bindExpiryControl(payload);
   // Unconditional now: an ungraded report never reaches this function at all, it
   // returns through renderUnscannable above. The card carries only a score and a
@@ -1492,27 +1567,58 @@ function renderReport(payload) {
   }
 }
 
-function renderFinding(finding, index, limits) {
+function renderFinding(finding, limits) {
   const evidence = finding.evidence?.length
     ? `<div class="finding-evidence">${finding.evidence.map((item) => `<div class="evidence-row"><span>${escapeHtml(item.label)}</span><span>${escapeHtml(item.value)}${item.truncated ? "…" : ""}</span></div>`).join("")}</div>`
     : `<p class="locked">Detailed evidence is not available for this finding on the current plan.</p>`;
   const remediation = finding.remediation
     ? `<h3>How to fix it</h3><p>${escapeHtml(finding.remediation)}</p>`
     : limits.remediationGuidance === false ? `<div class="locked">Remediation guidance is available on Plus.</div>` : "";
-  return `<details class="finding" data-category="${escapeHtml(finding.category)}" ${index === 0 ? "open" : ""}>
-    <summary><span class="index">${String(index + 1).padStart(2, "0")}</span><span><h2>${escapeHtml(finding.title)}</h2><small>${escapeHtml(categoryNames[finding.category] || finding.category)} · ${escapeHtml(finding.severity)}</small></span><span class="status status-${finding.status === "pass" ? "pass" : finding.status === "warn" ? "warn" : finding.status === "fail" ? "fail" : "pass"}">${escapeHtml(finding.status.toUpperCase())}</span></summary>
-    <div class="finding-content"><p>${escapeHtml(finding.description)}</p>${evidence}${remediation}</div>
+  const key = statusKey(finding.status);
+  const code = categoryCodes[finding.category];
+  const label = code ? `${code}: ${finding.title}` : finding.title;
+  /* All closed. Opening the first one made the list start mid-thought, and the
+     row it expanded was whichever check happened to sort first, not the one
+     that mattered. "Expand all" is there for anyone who wants the lot. */
+  return `<details class="finding" data-category="${escapeHtml(finding.category)}">
+    <summary>
+      <span class="finding-icon status-${key}">${STATUS_ICONS[key]}</span>
+      <span class="finding-title">${escapeHtml(label)}</span>
+      <span class="status status-${key}">${escapeHtml(statusWords[key])}</span>
+      <span class="finding-chevron">${ICONS.chevron}</span>
+    </summary>
+    <div class="finding-content"><p class="finding-severity">${escapeHtml(categoryNames[finding.category] || finding.category)} · ${escapeHtml(finding.severity)}</p><p>${escapeHtml(finding.description)}</p>${evidence}${remediation}</div>
   </details>`;
 }
 
-function bindFilters() {
-  document.querySelectorAll(".filter").forEach((button) => {
-    button.addEventListener("click", () => {
-      const category = button.dataset.category;
-      document.querySelectorAll(".filter").forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
-      document.querySelectorAll(".finding").forEach((finding) => { finding.hidden = category !== "all" && finding.dataset.category !== category; });
-    });
+/*
+ * One control for the whole list. It reports what it will do next, not what it
+ * just did — and it re-reads the rows on every click, so opening a couple by
+ * hand and then pressing it does something predictable.
+ */
+function bindChecksToggle() {
+  const toggle = document.querySelector("#expand-all");
+  if (!toggle) return;
+
+  toggle.addEventListener("click", () => {
+    const rows = [...document.querySelectorAll(".finding")];
+    const expand = rows.some((row) => !row.open);
+    rows.forEach((row) => { row.open = expand; });
+    toggle.setAttribute("aria-expanded", String(expand));
+    toggle.innerHTML = `${expand ? "Collapse all" : "Expand all"} ${ICONS.chevron}`;
   });
+}
+
+/*
+ * The badge and the Wall of Fame offer sit on one line. Both are optional — the
+ * badge needs a B or better, the wall needs an A and an owner — so this takes
+ * whatever survives and lays out one column or two. Nothing renders when
+ * neither qualifies, rather than an empty rule across the page.
+ */
+function reportExtras(...blocks) {
+  const present = blocks.filter(Boolean);
+  if (!present.length) return "";
+  return `<div class="report-extras" data-count="${present.length}">${present.join("")}</div>`;
 }
 
 async function accountPage() {
@@ -2006,7 +2112,7 @@ function wallCard(entry) {
  */
 function wallBlock(report, payload) {
   if (!payload.isOwner || !WALL_GRADES.has(report.score.grade)) return "";
-  return `<section class="section wall-optin" aria-labelledby="wall-optin-title" data-host="${escapeHtml(report.target.host)}">
+  return `<section class="report-extra wall-optin" aria-labelledby="wall-optin-title" data-host="${escapeHtml(report.target.host)}">
     <p class="section-kicker">Wall of Fame</p>
     <h2 id="wall-optin-title">Grade ${escapeHtml(report.score.grade)} — add this to our Wall of Fame?</h2>
     <p class="section-lead">This publishes <strong>${escapeHtml(report.target.host)}</strong> and its grade on <a href="/wall-of-fame" data-link>a public page</a>, with a link to this audit. The grade shown is always read from the latest scan, so it stays accurate. You can remove it at any time.</p>
