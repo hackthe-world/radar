@@ -389,13 +389,21 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .page-header p { max-width: 620px; margin: 14px 0 0; color: var(--muted); line-height: 1.6; }
 
 .loading-panel, .error-panel, .empty-panel { padding: 42px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); text-align: center; }
+/* These panels centre their text, so anything carrying a max-width has to centre
+   its box too — otherwise the line is centred inside a container that is itself
+   flush left, which reads as a single stray line in an otherwise centred panel. */
+.loading-panel .section-lead, .error-panel .section-lead, .empty-panel .section-lead { margin-inline: auto; }
 .loading-panel strong { color: var(--acid); font-family: var(--mono); }
 .progress-track { width: min(460px, 100%); height: 5px; margin: 24px auto 0; overflow: hidden; background: #1e251f; }
 .progress-track span { display: block; width: 45%; height: 100%; background: var(--acid); animation: progress 1.2s ease-in-out infinite alternate; }
 @keyframes progress { to { transform: translateX(122%); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
 
-.report-hero { display: grid; grid-template-columns: 1fr auto; gap: 28px; padding: 32px; border: 1px solid #546e0b; border-radius: var(--radius); background: var(--panel); }
+/* The headline and the card people post are one object, not two offers stacked
+   up the page. The panel owns the border; the parts inside own only padding,
+   separated by a rule so the seam reads as a division of one box. */
+.report-headline { border: 1px solid #546e0b; border-radius: var(--radius); background: var(--panel); }
+.report-hero { display: grid; grid-template-columns: 1fr auto; gap: 28px; padding: 32px; }
 .report-target { min-width: 0; }
 .report-target h1 { overflow-wrap: anywhere; margin: 8px 0 0; font-size: clamp(2rem, 5vw, 4rem); letter-spacing: -.05em; }
 .report-meta { display: flex; flex-wrap: wrap; gap: 9px 18px; margin-top: 18px; color: var(--muted); font: .85rem/1.4 var(--mono); }
@@ -448,8 +456,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
  * so what somebody sees is byte-for-byte the PNG they download. That is also
  * why it carries a fixed 1200/630 aspect — the element is the artefact.
  */
-.share-block { margin-top: 48px; padding: 34px; border: 1px solid #546e0b; border-radius: var(--radius); background: var(--panel); }
-.share-block h2 { margin: 0; font-size: clamp(1.6rem, 3.4vw, 2.4rem); letter-spacing: -.03em; }
+.share-block { padding: 28px 32px 32px; border-top: 1px solid var(--line); }
+/* Smaller than it was on its own: inside the panel it sits under the website's
+   name, and two competing headlines in one box leaves neither of them first. */
+.share-block h2 { margin: 0; font-size: clamp(1.35rem, 2.6vw, 1.85rem); letter-spacing: -.03em; }
 .share-lead { max-width: 620px; margin: 12px 0 0; color: var(--muted); line-height: 1.7; }
 .share-card { display: block; width: 100%; max-width: 760px; height: auto; aspect-ratio: 1200 / 630; margin: 26px 0 0; border-radius: 12px; background: var(--ink); }
 .share-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
@@ -686,7 +696,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .terminal-score { align-items: flex-start; flex-direction: column; }
   .card-grid, .benefit-grid, .steps, .plans { grid-template-columns: 1fr; }
   .score-card { min-height: 350px; }
-  .share-block { padding: 24px 20px; }
+  .report-hero { padding: 24px 20px; }
+  .share-block { padding: 22px 20px 24px; }
   .share-actions .button { width: 100%; }
   .stats-total { text-align: left; }
   .grade-band { grid-template-columns: 54px 1fr auto; gap: 12px; padding: 12px 14px; }

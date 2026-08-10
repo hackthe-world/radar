@@ -1436,15 +1436,19 @@ function renderReport(payload) {
   const categories = [...new Set(report.findings.map((finding) => finding.category))];
   const notes = report.meta?.notes || [];
   main.innerHTML = `<section class="page-shell"><div class="container">
-    <div class="report-hero">
-      <div class="report-target"><p class="section-kicker">Website security audit</p><h1>${escapeHtml(report.target.host)}</h1><div class="report-meta"><span>Score ${report.score.total}/${report.score.max}</span><span>Scanned ${escapeHtml(formatDate(createdAt || Date.parse(report.scannedAt) / 1000))}</span><span>${Math.round(report.durationMs / 100) / 10}s</span></div></div>
-      <div class="report-grade"><strong>${escapeHtml(report.score.grade)}</strong><span>${report.score.total} / ${report.score.max}</span></div>
-    </div>
     ${/* The card is the thing people take away and post. Putting it under the
           findings meant it was only ever found by whoever scrolled the whole
           report, which is the smallest and least enthusiastic slice of the
-          people who would have shared it. */ ""}
-    ${shareBlock()}
+          people who would have shared it — and giving it its own panel below
+          the headline made it read as a separate offer rather than as the
+          result itself. One box: the grade, and the object that carries it. */ ""}
+    <div class="report-headline">
+      <div class="report-hero">
+        <div class="report-target"><p class="section-kicker">Website security audit</p><h1>${escapeHtml(report.target.host)}</h1><div class="report-meta"><span>Score ${report.score.total}/${report.score.max}</span><span>Scanned ${escapeHtml(formatDate(createdAt || Date.parse(report.scannedAt) / 1000))}</span><span>${Math.round(report.durationMs / 100) / 10}s</span></div></div>
+        <div class="report-grade"><strong>${escapeHtml(report.score.grade)}</strong><span>${report.score.total} / ${report.score.max}</span></div>
+      </div>
+      ${shareBlock()}
+    </div>
     ${expiryNotice(payload)}
     ${notes.map((note) => `<div class="notice notice-danger">${escapeHtml(note)}</div>`).join("")}
     <div class="report-summary">
