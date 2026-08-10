@@ -119,6 +119,37 @@ Fetch a stored report. Public by link — that is the shareable-report feature.
 `410 report_expired` once past `expiresAt`. Render that as "this link expired,
 run a fresh scan", not as a 404.
 
+### GET /badge/:target
+
+A shields-style SVG grade badge. `/badge/example.com.svg` — the `.svg`
+extension is required so the URL pastes into Markdown unmodified.
+
+Public, unauthenticated, and **not** under `/api/` — the URL's job is to be
+typed into someone else's README by hand.
+
+**Always 200, always an SVG.** There is no 404 and no error shape. A badge that
+404s puts a broken image in a stranger's README, and whoever sees it cannot tell
+our bug from their typo. An unknown host, an unparseable target and a grade
+below the floor all return the same neutral `unrated` badge.
+
+**It never runs a scan.** Badges are fetched by crawlers, proxies, CI jobs and
+GitHub's image cache — none of which are a person asking for a scan. Wiring a
+scan to this request would make any repository a button that fires unlimited
+scans at a third party from Radar's IP range. It reads the most recent stored
+`graded` scan for the host and nothing else.
+
+**Publication floor: S+, S, A, B.** Anything lower renders `unrated`, identical
+to a host Radar has never seen. The two cases are deliberately
+indistinguishable — if they differed, the endpoint would answer "have you
+scanned this, and was it bad?" for any domain on the internet.
+
+```
+Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+Content-Type:  image/svg+xml; charset=utf-8
+```
+
+---
+
 ### PATCH /api/scan/:id/expiry
 
 Set or clear a report's expiry. Owner only.
