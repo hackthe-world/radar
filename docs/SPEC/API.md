@@ -179,6 +179,68 @@ and an owner who set an hour to try the feature out needs a way back.
 
 ---
 
+## Wall of Fame
+
+A public page listing sites that scored well **and asked to be listed**. Opt-in
+only, and only ever passes — it is a trophy cabinet, not a shame list.
+
+### GET /api/wall
+
+Public. Returns `{ entries, grades }`.
+
+```jsonc
+{
+  "entries": [
+    { "host": "example.com", "grade": "S+", "score": 104,
+      "scanId": "k3mq7xd9", "scannedAt": 1784900000, "listedAt": 1784800000 }
+  ],
+  "grades": ["S+", "S", "A"]
+}
+```
+
+**The grade is read live, not stored.** Each entry's grade comes from that
+host's most recent `graded` scan, resolved at query time. A listed site that
+regresses below the floor disappears from the wall by itself. Storing the grade
+at opt-in would mean the page kept advertising an A for a site that fell to a D
+six months ago — a claim Radar would be making on that site's behalf and getting
+wrong — and would need a scheduled job to stay honest. This needs none.
+
+A host whose latest scan was `unscannable` also drops off, rather than falling
+back to an older passing grade. A stale pass is the specific dishonesty this
+design exists to prevent.
+
+### POST /api/wall
+
+List a site. **Requires a session.** Body: `{ "scanId": "…" }`.
+
+The caller must be the account that ran the scan, the scan must be `graded`,
+and the grade must be S+, S or A. `201` on success.
+
+This is **not** proof of domain ownership and does not pretend to be. It is the
+strongest claim available without a DNS challenge, and it buys the two things
+that matter: every listing is attached to an accountable account rather than an
+anonymous request, and nobody can list a domain they have not even scanned.
+Guests get a sign-in prompt, which is the right amount of friction for putting a
+name on a public page.
+
+Re-posting the same host updates which scan the listing points at but does not
+change its owner — the first account to list a host keeps responsibility for it,
+so a later scanner cannot quietly take over someone else's listing.
+
+`400 bad_request` when the grade is below the floor, with `grade` and
+`required` in `details`. `404 not_found` when the scan does not exist *or*
+belongs to someone else — the same response either way.
+
+### DELETE /api/wall/:host
+
+Remove your own listing. `404` if it does not exist or is not yours; the wall
+is public, so who listed a host is not something to confirm.
+
+Opting out deletes the row outright. There is no withdrawn flag — "remove me
+from your public list" should leave nothing behind.
+
+---
+
 ## The ScanReport object
 
 ```jsonc

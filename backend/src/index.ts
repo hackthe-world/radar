@@ -24,6 +24,7 @@ import { getBadge } from './routes/badge.js';
 import { claimScans, getScan, patchScanExpiry, postScan } from './routes/scan.js';
 import { createSite, deleteSite, listSites } from './routes/sites.js';
 import { getPublicStats, getStats } from './routes/stats.js';
+import { deleteWallEntry, getWall, postWall } from './routes/wall.js';
 
 export const router = new Router()
   .get('/api/health', getHealth)
@@ -40,6 +41,9 @@ export const router = new Router()
   .get('/api/sites', listSites)
   .post('/api/sites', createSite)
   .delete('/api/sites/:id', deleteSite)
+  .get('/api/wall', getWall)
+  .post('/api/wall', postWall)
+  .delete('/api/wall/:host', deleteWallEntry)
   .post('/api/plus/reserve', reservePlus)
   .get('/api/plus/status', plusStatus)
   // Not under /api/. The URL is pasted into other people's READMEs by hand, so
@@ -56,7 +60,17 @@ export const router = new Router()
  * `/api/public/stats` returns the same aggregate to everyone, so resolving who
  * is asking would buy a Clerk round trip and change nothing in the response.
  */
-const PUBLIC_ROUTES = new Set(['/api/health', '/api/catalogue', '/api/auth/challenge', '/api/public/stats']);
+const PUBLIC_ROUTES = new Set([
+  'GET /api/health',
+  'GET /api/catalogue',
+  'POST /api/auth/challenge',
+  'GET /api/public/stats',
+  // Reading the wall is public; listing on it is not. This set is keyed by
+  // method as well as path precisely because those two share a URL — keyed by
+  // path alone, POST would have resolved as a guest and every opt-in would have
+  // failed the sign-in check it is supposed to pass.
+  'GET /api/wall',
+]);
 
 /**
  * Path prefixes the Worker answers itself. Everything else is the frontend.
@@ -110,7 +124,7 @@ export default {
       const { handler, params } = router.resolve(request.method, url.pathname);
 
       const now = new Date();
-      const isPublic = PUBLIC_ROUTES.has(url.pathname) || url.pathname.startsWith('/badge/');
+      const isPublic = PUBLIC_ROUTES.has(`${request.method} ${url.pathname}`) || url.pathname.startsWith('/badge/');
       const actor = isPublic ? GUEST_ACTOR : await resolveActor(request, env, now);
 
       const context: RequestContext = { request, env, ctx, url, params, actor, log, now };

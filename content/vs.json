@@ -1,0 +1,81 @@
+{
+  "_note": "Comparison pages. Every string here is editable in the CMS and rendered verbatim. Add or remove entries in `pages` to add or remove a /vs/<slug> route — the slug is the object key.",
+  "shared": {
+    "kicker": "",
+    "tableFeatureHeading": "",
+    "radarLabel": "",
+    "honestyHeading": "",
+    "ctaHeading": "",
+    "ctaBody": "",
+    "ctaButton": "",
+    "backLabel": ""
+  },
+  "pages": {
+    "securityheaders": {
+      "metaTitle": "",
+      "metaDescription": "",
+      "competitorName": "",
+      "competitorUrl": "",
+      "title": "",
+      "lead": "",
+      "intro": [""],
+      "table": {
+        "competitorLabel": "",
+        "rows": [
+          { "feature": "", "radar": "", "competitor": "" }
+        ]
+      },
+      "sections": [
+        { "heading": "", "body": [""] }
+      ],
+      "honesty": [""],
+      "faq": [
+        { "question": "", "answer": "" }
+      ]
+    },
+    "mozilla-observatory": {
+      "metaTitle": "",
+      "metaDescription": "",
+      "competitorName": "",
+      "competitorUrl": "",
+      "title": "",
+      "lead": "",
+      "intro": [""],
+      "table": {
+        "competitorLabel": "",
+        "rows": [
+          { "feature": "", "radar": "", "competitor": "" }
+        ]
+      },
+      "sections": [
+        { "heading": "", "body": [""] }
+      ],
+      "honesty": [""],
+      "faq": [
+        { "question": "", "answer": "" }
+      ]
+    },
+    "ssl-labs": {
+      "metaTitle": "",
+      "metaDescription": "",
+      "competitorName": "",
+      "competitorUrl": "",
+      "title": "",
+      "lead": "",
+      "intro": [""],
+      "table": {
+        "competitorLabel": "",
+        "rows": [
+          { "feature": "", "radar": "", "competitor": "" }
+        ]
+      },
+      "sections": [
+        { "heading": "", "body": [""] }
+      ],
+      "honesty": [""],
+      "faq": [
+        { "question": "", "answer": "" }
+      ]
+    }
+  }
+}

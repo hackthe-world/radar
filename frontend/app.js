@@ -21,6 +21,20 @@ function readHomeContent() {
 
 const homeContent = typeof document === "undefined" ? null : readHomeContent();
 
+/** Comparison-page copy. Same data-block mechanism as the home content. */
+function readJsonBlock(id) {
+  const node = typeof document === "undefined" ? null : document.getElementById(id);
+  if (node === null) return null;
+  try {
+    return JSON.parse(node.textContent);
+  } catch (error) {
+    console.error(`Radar could not read the content block "${id}".`, error);
+    return null;
+  }
+}
+
+const vsContent = readJsonBlock("radar-vs-content");
+
 const categoryNames = {
   transport: "HTTPS and TLS",
   headers: "Security headers",
@@ -60,6 +74,13 @@ export function routeFor(pathname) {
   if (pathname === "/plus" || pathname === "/plus/") return { name: "plus" };
   if (pathname === "/stats" || pathname === "/stats/") return { name: "stats" };
   if (pathname === "/admin" || pathname === "/admin/") return { name: "admin" };
+  if (pathname === "/wall-of-fame" || pathname === "/wall-of-fame/") return { name: "wall-of-fame" };
+  // The slug is the key in content/vs.json, so adding a comparison page is a
+  // content edit rather than a code change. Unknown slugs fall through to the
+  // 404 below rather than rendering an empty page, so a typo in a link is
+  // visible instead of looking like a page nobody finished.
+  const vs = pathname.match(/^\/vs\/([a-z0-9-]+)\/?$/);
+  if (vs) return { name: "vs", slug: vs[1] };
   if (pathname === "/" || pathname === "") return { name: "home" };
   return { name: "not-found" };
 }
@@ -1446,6 +1467,7 @@ function renderReport(payload) {
       <article class="card"><h3>Engine</h3><p>Version: ${escapeHtml(report.engineVersion)}<br>Audit ID: ${escapeHtml(report.id)}</p></article>
     </div></section>
     ${badgeBlock(report)}
+    ${wallBlock(report, payload)}
   </div></section>`;
   bindLinks();
   bindFilters();
@@ -1456,6 +1478,7 @@ function renderReport(payload) {
   // is how a wrong F ends up on Twitter with no context attached.
   bindShareBlock(payload);
   bindBadgeBlock(report);
+  bindWallBlock(report, payload);
 
   // Only counted when a prompt was genuinely rendered. An "upgrade prompt shown"
   // number that includes pages with no prompt on them makes the click-through
@@ -1915,6 +1938,219 @@ function renderStats(stats) {
   bindScanForm("stats-scan", true);
 }
 
+// --- Wall of Fame ----------------------------------------------------------
+
+/**
+ * Grades the wall lists. Must match `WALL_GRADES` in `backend/src/data/wall.ts`.
+ *
+ * Higher than the badge floor, which goes down to B. A leaderboard everyone
+ * qualifies for is a directory.
+ */
+const WALL_GRADES = new Set(["S+", "S", "A"]);
+
+async function wallPage() {
+  document.title = "Wall of Fame — Radar";
+  main.innerHTML = `<section class="page-shell"><div class="container"><div class="loading-panel"><strong>LOADING WALL</strong><p>Reading the sites that opted in.</p><div class="progress-track" aria-hidden="true"><span></span></div></div></div></section>`;
+
+  let payload;
+  try {
+    payload = await api("/api/wall");
+  } catch (error) {
+    main.innerHTML = `<section class="page-shell"><div class="container"><div class="error-panel"><p class="section-kicker">Wall of Fame</p><h1>${escapeHtml(error.message)}</h1><button class="button button-quiet" type="button" id="retry-wall">Try again</button></div></div></section>`;
+    document.querySelector("#retry-wall")?.addEventListener("click", wallPage);
+    return;
+  }
+
+  const entries = payload.entries || [];
+
+  main.innerHTML = `<section class="page-shell"><div class="container">
+    <div class="page-header"><div>
+      <p class="section-kicker">Wall of Fame</p>
+      <h1 class="section-title">Sites that got it right.</h1>
+      <p class="section-lead">Every site here scored ${[...WALL_GRADES].join(", ")} and asked to be listed. Grades are read live from each site's most recent scan, so a site that slips below ${[...WALL_GRADES].pop()} drops off this page on its own.</p>
+    </div></div>
+    ${
+      entries.length === 0
+        ? `<div class="empty-panel"><h2>Nobody is on the wall yet.</h2><p>Scan a site you own. If it grades A or better, you will be offered a place.</p><a class="button" href="/#scan" data-link>Run a scan</a></div>`
+        : `<div class="wall-grid">${entries.map(wallCard).join("")}</div>`
+    }
+    <div class="wall-cta">
+      <h2>Think your site belongs here?</h2>
+      <p>Scan it. The offer appears on the report when the grade qualifies.</p>
+      <a class="button" href="/#scan" data-link>Scan your site</a>
+    </div>
+  </div></section>`;
+  bindLinks();
+}
+
+function wallCard(entry) {
+  return `<article class="wall-card">
+    <span class="wall-grade wall-grade-${escapeHtml(entry.grade.replace("+", "plus").toLowerCase())}">${escapeHtml(entry.grade)}</span>
+    <h2>${escapeHtml(entry.host)}</h2>
+    <p>${escapeHtml(entry.score)} / 100 · scanned ${escapeHtml(formatDate(entry.scannedAt))}</p>
+    <a href="/scan/${encodeURIComponent(entry.scanId)}" data-link>Read the audit</a>
+  </article>`;
+}
+
+/**
+ * The opt-in, offered on a report the viewer owns whose grade qualifies.
+ *
+ * Rendered as a question rather than a switch because the answer publishes a
+ * domain name on a page Radar controls. That is a decision someone should make
+ * once, deliberately, with the consequence written next to the button — not
+ * something they discover they agreed to.
+ */
+function wallBlock(report, payload) {
+  if (!payload.isOwner || !WALL_GRADES.has(report.score.grade)) return "";
+  return `<section class="section wall-optin" aria-labelledby="wall-optin-title" data-host="${escapeHtml(report.target.host)}">
+    <p class="section-kicker">Wall of Fame</p>
+    <h2 id="wall-optin-title">Grade ${escapeHtml(report.score.grade)} — add this to our Wall of Fame?</h2>
+    <p class="section-lead">This publishes <strong>${escapeHtml(report.target.host)}</strong> and its grade on <a href="/wall-of-fame" data-link>a public page</a>, with a link to this audit. The grade shown is always read from the latest scan, so it stays accurate. You can remove it at any time.</p>
+    <div class="share-actions">
+      <button class="button" type="button" id="wall-join">Add to the Wall of Fame</button>
+      <button class="button button-quiet" type="button" id="wall-leave" hidden>Remove from the wall</button>
+    </div>
+    <p class="form-message" id="wall-message" aria-live="polite"></p>
+  </section>`;
+}
+
+function bindWallBlock(report, payload) {
+  const join = document.querySelector("#wall-join");
+  const leave = document.querySelector("#wall-leave");
+  const message = document.querySelector("#wall-message");
+  if (!join || !leave || !message) return;
+
+  const show = (listed) => {
+    join.hidden = listed;
+    leave.hidden = !listed;
+  };
+
+  join.addEventListener("click", async () => {
+    join.disabled = true;
+    message.dataset.kind = "success";
+    message.textContent = "Adding…";
+    try {
+      await api("/api/wall", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ scanId: report.id }),
+      });
+      message.textContent = "Listed. Thank you — it is on the wall now.";
+      show(true);
+    } catch (error) {
+      message.dataset.kind = "error";
+      message.textContent = error.code === "unauthorized"
+        ? "Sign in first — a listing is attached to an account so it can be removed later."
+        : error.message;
+    } finally {
+      join.disabled = false;
+    }
+  });
+
+  leave.addEventListener("click", async () => {
+    leave.disabled = true;
+    message.dataset.kind = "success";
+    message.textContent = "Removing…";
+    try {
+      await api(`/api/wall/${encodeURIComponent(report.target.host)}`, { method: "DELETE" });
+      message.textContent = "Removed. It is no longer listed.";
+      show(false);
+    } catch (error) {
+      message.dataset.kind = "error";
+      message.textContent = error.message;
+    } finally {
+      leave.disabled = false;
+    }
+  });
+}
+
+// --- Comparison pages ------------------------------------------------------
+
+/**
+ * A /vs/<slug> page, rendered entirely from `content/vs.json`.
+ *
+ * Every visible string carries a `data-cms` path, so the whole page is editable
+ * in the CMS without touching this file. Nothing here supplies copy or a
+ * fallback for missing copy — an empty field renders empty, which makes an
+ * unfinished page obvious to whoever is writing it rather than hiding behind
+ * placeholder text that could ship by accident.
+ */
+function vsPage(slug) {
+  const shared = vsContent?.shared ?? {};
+  const page = vsContent?.pages?.[slug];
+
+  if (!page) {
+    notFoundPage();
+    return;
+  }
+
+  const path = `vs.json#pages.${slug}`;
+  document.title = page.metaTitle || `Radar vs ${page.competitorName || slug}`;
+  const description = document.querySelector('meta[name="description"]');
+  if (description && page.metaDescription) description.setAttribute("content", page.metaDescription);
+
+  const paragraphs = (items, cmsPath) =>
+    (items ?? []).map((text, index) => `<p data-cms="${cmsPath}.${index}">${escapeHtml(text)}</p>`).join("");
+
+  main.innerHTML = `<section class="page-shell"><div class="container vs-page">
+    <div class="page-header"><div>
+      <p class="section-kicker" data-cms="vs.json#shared.kicker">${escapeHtml(shared.kicker)}</p>
+      <h1 class="section-title" data-cms="${path}.title">${escapeHtml(page.title)}</h1>
+      <p class="section-lead" data-cms="${path}.lead">${escapeHtml(page.lead)}</p>
+    </div></div>
+
+    <div class="vs-prose">${paragraphs(page.intro, `${path}.intro`)}</div>
+
+    ${
+      (page.table?.rows ?? []).length === 0
+        ? ""
+        : `<div class="vs-table-wrap"><table class="vs-table">
+      <thead><tr>
+        <th scope="col" data-cms="vs.json#shared.tableFeatureHeading">${escapeHtml(shared.tableFeatureHeading)}</th>
+        <th scope="col" data-cms="vs.json#shared.radarLabel">${escapeHtml(shared.radarLabel)}</th>
+        <th scope="col" data-cms="${path}.table.competitorLabel">${escapeHtml(page.table.competitorLabel)}</th>
+      </tr></thead>
+      <tbody>${page.table.rows.map((row, index) => `<tr>
+        <th scope="row" data-cms="${path}.table.rows.${index}.feature">${escapeHtml(row.feature)}</th>
+        <td data-cms="${path}.table.rows.${index}.radar">${escapeHtml(row.radar)}</td>
+        <td data-cms="${path}.table.rows.${index}.competitor">${escapeHtml(row.competitor)}</td>
+      </tr>`).join("")}</tbody>
+    </table></div>`
+    }
+
+    ${(page.sections ?? []).map((section, index) => `<section class="vs-section">
+      <h2 data-cms="${path}.sections.${index}.heading">${escapeHtml(section.heading)}</h2>
+      <div class="vs-prose">${paragraphs(section.body, `${path}.sections.${index}.body`)}</div>
+    </section>`).join("")}
+
+    ${
+      (page.honesty ?? []).length === 0
+        ? ""
+        : `<section class="vs-section vs-honesty">
+      <h2 data-cms="vs.json#shared.honestyHeading">${escapeHtml(shared.honestyHeading)}</h2>
+      <div class="vs-prose">${paragraphs(page.honesty, `${path}.honesty`)}</div>
+      ${page.competitorUrl ? `<a class="button button-quiet" href="${escapeHtml(page.competitorUrl)}" rel="noopener noreferrer" target="_blank"><span data-cms="${path}.competitorName">${escapeHtml(page.competitorName)}</span> <span aria-hidden="true">↗</span></a>` : ""}
+    </section>`
+    }
+
+    ${
+      (page.faq ?? []).length === 0
+        ? ""
+        : `<section class="vs-section"><div class="faq">${page.faq.map((item, index) => `<details class="finding">
+      <summary><span><h2 data-cms="${path}.faq.${index}.question">${escapeHtml(item.question)}</h2></span></summary>
+      <div class="finding-content"><p data-cms="${path}.faq.${index}.answer">${escapeHtml(item.answer)}</p></div>
+    </details>`).join("")}</div></section>`
+    }
+
+    <div class="wall-cta">
+      <h2 data-cms="vs.json#shared.ctaHeading">${escapeHtml(shared.ctaHeading)}</h2>
+      <p data-cms="vs.json#shared.ctaBody">${escapeHtml(shared.ctaBody)}</p>
+      <a class="button" href="/#scan" data-link data-cms="vs.json#shared.ctaButton">${escapeHtml(shared.ctaButton)}</a>
+    </div>
+  </div></section>`;
+  bindLinks();
+}
+
 function notFoundPage() {
   document.title = "Page not found — Radar";
   main.innerHTML = `<section class="page-shell"><div class="container"><div class="error-panel"><p class="section-kicker">404</p><h1>This page is not on Radar.</h1><p>Return home or run a website scan.</p><a class="button" href="/" data-link>Go home</a></div></div></section>`;
@@ -1953,6 +2189,8 @@ async function renderRoute() {
   else if (route.name === "plus") await plusPage();
   else if (route.name === "stats") await statsPage();
   else if (route.name === "admin") await adminPage();
+  else if (route.name === "wall-of-fame") await wallPage();
+  else if (route.name === "vs") vsPage(route.slug);
   else notFoundPage();
 }
 

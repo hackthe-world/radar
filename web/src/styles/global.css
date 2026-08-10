@@ -471,6 +471,56 @@ button, a { -webkit-tap-highlight-color: transparent; }
   font-size: .82rem;
 }
 
+/* --- Wall of Fame ------------------------------------------------------- */
+.wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(258px, 1fr)); gap: 16px; margin: 30px 0; }
+.wall-card { position: relative; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.wall-card h2 { margin: 12px 0 6px; font-size: 1.12rem; overflow-wrap: anywhere; }
+.wall-card p { margin: 0 0 14px; color: var(--muted); font-size: .86rem; }
+.wall-card a { color: var(--acid); font-size: .88rem; }
+.wall-grade {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #0d1207;
+  border: 1px solid var(--acid);
+  color: var(--acid);
+  font-family: var(--mono);
+  font-weight: 800;
+  font-size: .88rem;
+}
+/* S+ is the only grade that breaks 100, so it is the only one that gets filled. */
+.wall-grade-splus { background: var(--acid); color: #090b09; }
+
+.wall-cta { margin: 36px 0 0; padding: 30px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); text-align: center; }
+.wall-cta h2 { margin: 0 0 8px; font-size: 1.35rem; }
+.wall-cta p { margin: 0 0 18px; color: var(--muted); }
+
+.wall-optin { padding-top: clamp(36px, 4vw, 56px); }
+.wall-optin .section-lead { margin-bottom: 20px; }
+
+/* --- Comparison pages ---------------------------------------------------- */
+.vs-page .vs-prose { max-width: 720px; }
+.vs-page .vs-prose p { color: #d0d3cf; font-size: 1.02rem; line-height: 1.78; }
+.vs-section { margin-top: clamp(34px, 4vw, 56px); }
+.vs-section h2 { margin: 0 0 14px; font-size: clamp(1.4rem, 2.4vw, 1.95rem); letter-spacing: -.02em; }
+.vs-honesty { padding: 26px; border: 1px solid var(--line); border-left: 3px solid var(--acid); border-radius: 10px; background: var(--panel); }
+.vs-honesty .button { margin-top: 18px; }
+
+/* Wide tables scroll inside their own box rather than widening the document. */
+.vs-table-wrap { overflow-x: auto; margin: 30px 0; border: 1px solid var(--line); border-radius: 10px; }
+.vs-table { width: 100%; border-collapse: collapse; font-size: .94rem; }
+.vs-table th, .vs-table td { padding: 13px 16px; text-align: left; vertical-align: top; }
+.vs-table thead th { background: var(--panel-strong); color: var(--text); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+.vs-table tbody tr + tr th, .vs-table tbody tr + tr td { border-top: 1px solid var(--line); }
+.vs-table tbody th { color: var(--text); font-weight: 650; }
+.vs-table tbody td { color: var(--muted); }
+/* Radar's own column, so it reads as the subject rather than one of three. */
+.vs-table tbody td:first-of-type { color: #d7dad6; }
+
 /* The error shown instead of a report when the site could not be read. */
 .unscannable-evidence { margin: 22px 0; border: 1px solid var(--line); border-radius: 6px; }
 .unscannable-evidence .evidence-row { padding: 11px 14px; }
@@ -666,6 +716,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .button { min-height: 44px; padding: 0 15px; font-size: .92rem; }
   .filter { min-height: 34px; padding: 0 12px; font-size: .85rem; }
   .badge-snippet input { font-size: .75rem; }
+  .wall-grid { grid-template-columns: 1fr; }
+  .wall-cta { padding: 22px; }
+  .vs-table { font-size: .87rem; }
+  .vs-table th, .vs-table td { padding: 11px 12px; }
   .summary-row, .metric-grid, .stat-grid { grid-template-columns: 1fr; }
   .admin-row { grid-template-columns: 1fr auto; }
   .admin-row-bar { display: none; }
