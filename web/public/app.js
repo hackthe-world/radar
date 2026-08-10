@@ -1119,6 +1119,69 @@ async function reportPage(id) {
  * Four actions, because they are four different intentions: send it to the
  * person who owns the site, keep the image, tell a timeline, tell a forum.
  */
+/**
+ * Grades Radar will render a badge for. Must match `PUBLISHABLE` in
+ * `backend/src/lib/badge.ts` — the server is the authority, this is only about
+ * whether to offer the snippet. Offering it for a grade the endpoint then
+ * refuses to render would hand someone a broken image for their own README.
+ */
+const BADGE_GRADES = new Set(["S+", "S", "A", "B"]);
+
+/**
+ * The badge snippet, shown only to sites that earned one.
+ *
+ * This is the cheapest distribution Radar has: the badge sits in a README on an
+ * indexed page, carries a link back, and is seen by everyone who reads that
+ * project. It is offered rather than automatic because the person pasting it is
+ * vouching for us on their own page, and that has to be their choice.
+ *
+ * Below the floor there is no snippet and no mention of one. A "your grade is
+ * too low for a badge" prompt would turn the good news into a scolding on the
+ * one screen where somebody just found out their site has problems.
+ */
+function badgeBlock(report) {
+  if (!BADGE_GRADES.has(report.score.grade)) return "";
+  const host = report.target.host;
+  const badgeUrl = `${location.origin}/badge/${encodeURIComponent(host)}.svg`;
+  const reportUrl = `${location.origin}/scan/${encodeURIComponent(report.id)}`;
+  const markdown = `[![Radar security grade](${badgeUrl})](${reportUrl})`;
+
+  return `<section class="section badge-block" aria-labelledby="badge-title">
+    <p class="section-kicker">Badge</p>
+    <h2 id="badge-title">Grade ${escapeHtml(report.score.grade)} — put it on the README.</h2>
+    <p class="section-lead">The badge reads your latest grade each time it loads, so it stays honest without you doing anything. It never shows a grade below B, on any site.</p>
+    <img class="badge-preview" src="${escapeHtml(badgeUrl)}" alt="Radar grade badge for ${escapeHtml(host)}" width="88" height="20" />
+    <label class="badge-snippet">
+      <span>Markdown</span>
+      <input type="text" id="badge-markdown" readonly value="${escapeHtml(markdown)}" spellcheck="false" />
+    </label>
+    <div class="share-actions">
+      <button class="button button-quiet" type="button" id="copy-badge">Copy Markdown</button>
+    </div>
+  </section>`;
+}
+
+function bindBadgeBlock(report) {
+  const button = document.querySelector("#copy-badge");
+  const field = document.querySelector("#badge-markdown");
+  if (!button || !field) return;
+  button.addEventListener("click", async () => {
+    // select() first so the value is visibly selected even when the clipboard
+    // write is refused — the user can then copy it by hand instead of being
+    // told "copied" by a button that did nothing.
+    field.select();
+    try {
+      await navigator.clipboard.writeText(field.value);
+      button.textContent = "Copied";
+      window.setTimeout(() => { button.textContent = "Copy Markdown"; }, 2200);
+      track("report_shared", { method: "badge" });
+    } catch (error) {
+      console.warn("Radar could not write to the clipboard.", error);
+      button.textContent = "Press Ctrl+C";
+    }
+  });
+}
+
 function shareBlock() {
   return `<section class="share-block" id="share-result" aria-labelledby="share-result-title">
     <p class="section-kicker">Share result</p>
@@ -1301,37 +1364,74 @@ function bindExpiryControl(payload) {
   });
 }
 
+/**
+ * A scan that could not read the website. Rendered instead of a report, never
+ * alongside one.
+ *
+ * Radar used to show the full furniture here — the hero, the filters, the
+ * findings list, the technology cards — with the score suppressed and a red
+ * notice on top. Every one of those findings described the bot wall that
+ * answered instead of the website, so the page read as an audit of a site
+ * Radar never actually saw. Someone skimming it came away with conclusions
+ * about their own security posture drawn entirely from Cloudflare's challenge
+ * page. A confidently wrong report is worse than no report.
+ *
+ * What is left is the error and the evidence *for the error*: what Radar asked
+ * for and what answered. That is not a result, it is the reason there is no
+ * result, and withholding it would just make the failure unexplainable.
+ */
+function renderUnscannable(report, createdAt) {
+  const reason = unscannableCopy[report.unscannableReason] || unscannableCopy.no_page_served;
+  main.innerHTML = `<section class="page-shell"><div class="container">
+    <div class="error-panel">
+      <p class="section-kicker">Scan failed</p>
+      <h1>${escapeHtml(report.target.host)}</h1>
+      <p class="section-lead">${escapeHtml(reason.headline)}</p>
+      <p>${escapeHtml(reason.body)}</p>
+      <div class="unscannable-evidence">
+        <div class="evidence-row"><span>Requested</span><span>${escapeHtml(report.target.url)}</span></div>
+        <div class="evidence-row"><span>Answered with</span><span>${escapeHtml(report.meta.httpStatus ?? "no response")}</span></div>
+        <div class="evidence-row"><span>Attempted</span><span>${escapeHtml(formatDate(createdAt || Date.parse(report.scannedAt) / 1000))}</span></div>
+      </div>
+      <p class="locked">There is no grade and no findings for this website, because Radar never received a page to grade.</p>
+      <a class="button" href="/#scan">Scan a different website</a>
+    </div>
+  </div></section>`;
+  bindLinks();
+}
+
 function renderReport(payload) {
   const { report, createdAt } = payload;
   document.title = `RADAR | ${report.target.host} security audit`;
-  const categories = [...new Set(report.findings.map((finding) => finding.category))];
-  const notes = report.meta?.notes || [];
+
   // Branch on `outcome`, never on the score: an unscannable report still carries
   // one, and it describes a bot wall.
-  const unscannable = report.outcome === "unscannable";
-  const reason = unscannableCopy[report.unscannableReason] || unscannableCopy.no_page_served;
+  if (report.outcome === "unscannable") {
+    document.title = `RADAR | ${report.target.host} could not be scanned`;
+    renderUnscannable(report, createdAt);
+    return;
+  }
+
+  const categories = [...new Set(report.findings.map((finding) => finding.category))];
+  const notes = report.meta?.notes || [];
   main.innerHTML = `<section class="page-shell"><div class="container">
     <div class="report-hero">
-      <div class="report-target"><p class="section-kicker">Website security audit</p><h1>${escapeHtml(report.target.host)}</h1><div class="report-meta"><span>${unscannable ? "Not graded" : `Score ${report.score.total}/${report.score.max}`}</span><span>Scanned ${escapeHtml(formatDate(createdAt || Date.parse(report.scannedAt) / 1000))}</span><span>${Math.round(report.durationMs / 100) / 10}s</span></div></div>
-      ${
-        unscannable
-          ? `<div class="report-grade report-grade-none"><strong>&mdash;</strong><span>No grade</span></div>`
-          : `<div class="report-grade"><strong>${escapeHtml(report.score.grade)}</strong><span>${report.score.total} / ${report.score.max}</span></div>`
-      }
+      <div class="report-target"><p class="section-kicker">Website security audit</p><h1>${escapeHtml(report.target.host)}</h1><div class="report-meta"><span>Score ${report.score.total}/${report.score.max}</span><span>Scanned ${escapeHtml(formatDate(createdAt || Date.parse(report.scannedAt) / 1000))}</span><span>${Math.round(report.durationMs / 100) / 10}s</span></div></div>
+      <div class="report-grade"><strong>${escapeHtml(report.score.grade)}</strong><span>${report.score.total} / ${report.score.max}</span></div>
     </div>
-    ${unscannable ? `<div class="notice notice-danger"><strong>${escapeHtml(reason.headline)}</strong><br>${escapeHtml(reason.body)}</div>` : ""}
+    ${/* The card is the thing people take away and post. Putting it under the
+          findings meant it was only ever found by whoever scrolled the whole
+          report, which is the smallest and least enthusiastic slice of the
+          people who would have shared it. */ ""}
+    ${shareBlock()}
     ${expiryNotice(payload)}
     ${notes.map((note) => `<div class="notice notice-danger">${escapeHtml(note)}</div>`).join("")}
-    ${
-      unscannable
-        ? ""
-        : `<div class="report-summary">
+    <div class="report-summary">
       <div class="summary-stat"><strong>${report.summary.passed}</strong><span>Passed</span></div>
       <div class="summary-stat"><strong>${report.summary.warnings}</strong><span>Warnings</span></div>
       <div class="summary-stat"><strong>${report.summary.failed}</strong><span>Failed</span></div>
       <div class="summary-stat"><strong>${report.summary.informational}</strong><span>Informational</span></div>
-    </div>`
-    }
+    </div>
     <div class="filters" aria-label="Finding filters">
       <button class="filter" type="button" data-category="all" aria-pressed="true">All findings</button>
       ${categories.map((category) => `<button class="filter" type="button" data-category="${escapeHtml(category)}" aria-pressed="false">${escapeHtml(categoryNames[category] || category)}</button>`).join("")}
@@ -1345,15 +1445,17 @@ function renderReport(payload) {
       <article class="card"><h3>Response</h3><p>HTTP status: ${escapeHtml(report.meta.httpStatus ?? "Unknown")}<br>Final URL: ${escapeHtml(report.target.finalUrl || report.target.url)}</p></article>
       <article class="card"><h3>Engine</h3><p>Version: ${escapeHtml(report.engineVersion)}<br>Audit ID: ${escapeHtml(report.id)}</p></article>
     </div></section>
-    ${unscannable ? "" : shareBlock()}
+    ${badgeBlock(report)}
   </div></section>`;
   bindLinks();
   bindFilters();
   bindExpiryControl(payload);
-  // No card and no share buttons for an ungraded report. The card carries only a
-  // score and a grade, so a warning on the page would be stripped off the moment
-  // the image travelled — which is exactly how a wrong F ends up on Twitter.
-  if (!unscannable) bindShareBlock(payload);
+  // Unconditional now: an ungraded report never reaches this function at all, it
+  // returns through renderUnscannable above. The card carries only a score and a
+  // grade, so it must never be rendered for a scan that produced neither — that
+  // is how a wrong F ends up on Twitter with no context attached.
+  bindShareBlock(payload);
+  bindBadgeBlock(report);
 
   // Only counted when a prompt was genuinely rendered. An "upgrade prompt shown"
   // number that includes pages with no prompt on them makes the click-through

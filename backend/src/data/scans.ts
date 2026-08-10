@@ -326,3 +326,35 @@ export async function claimScansForUser(db: D1Database, scanIds: string[], userI
     .run();
   return result.meta.changes ?? 0;
 }
+
+/**
+ * The most recent *graded* scan for a host, for the badge endpoint.
+ *
+ * Deliberately narrow: a host and three scalars, no report body, no owner, no
+ * scan id. The badge is public and unauthenticated, so the only safe shape for
+ * this query is one that cannot return anything a stranger should not see.
+ *
+ * `unscannable` rows are excluded rather than reported. They carry a score that
+ * describes a bot wall, not a website, and a badge is the last place that
+ * distinction should get lost.
+ *
+ * Expired reports still count. Expiry governs whether a *link* resolves; the
+ * grade it recorded is still the last thing Radar observed about that host.
+ */
+export async function readLatestGradeForHost(
+  db: D1Database,
+  host: string,
+): Promise<{ grade: string; score: number; createdAt: number } | null> {
+  const row = await db
+    .prepare(
+      `SELECT grade, score, created_at
+         FROM scans
+        WHERE target_host = ?1 AND outcome = 'graded'
+        ORDER BY created_at DESC
+        LIMIT 1`,
+    )
+    .bind(host)
+    .first<{ grade: string; score: number; created_at: number }>();
+
+  return row === null ? null : { grade: row.grade, score: row.score, createdAt: row.created_at };
+}
