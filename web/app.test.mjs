@@ -29,6 +29,18 @@ assert.deepEqual(routeFor("/account"), { name: "account" });
 assert.deepEqual(routeFor("/admin"), { name: "admin" });
 assert.deepEqual(routeFor("/stats"), { name: "stats" });
 assert.deepEqual(routeFor("/stats/"), { name: "stats" });
+assert.deepEqual(routeFor("/wall-of-fame"), { name: "wall-of-fame" });
+assert.deepEqual(routeFor("/wall-of-fame/"), { name: "wall-of-fame" });
+// The slug is the key in content/vs.json, so a comparison page is added by
+// editing content rather than code.
+assert.deepEqual(routeFor("/vs/securityheaders"), { name: "vs", slug: "securityheaders" });
+assert.deepEqual(routeFor("/vs/mozilla-observatory/"), { name: "vs", slug: "mozilla-observatory" });
+// Uppercase and path traversal are not slugs. A /vs URL that does not match
+// must reach the 404, never the renderer — an unknown slug renders nothing, and
+// "nothing" and "a page we have not written yet" should not look identical.
+assert.deepEqual(routeFor("/vs/Foo"), { name: "not-found" });
+assert.deepEqual(routeFor("/vs/a/b"), { name: "not-found" });
+assert.deepEqual(routeFor("/vs/"), { name: "not-found" });
 assert.equal(formatDate(null), "Permanent");
 assert.equal(accountDisplayName({ email: null }), "Signed-in account");
 

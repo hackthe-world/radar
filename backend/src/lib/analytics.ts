@@ -45,6 +45,7 @@ export const SERVER_EVENTS = [
   'report_expiry_set',
   'signin_completed',
   'site_saved',
+  'wall_listed',
   'plus_reserved',
 ] as const;
 
@@ -83,6 +84,9 @@ export const EVENT_PROPERTIES: Record<EventName, readonly string[]> = {
   signin_started: ['screen_hint', 'from_surface'],
   signin_completed: ['new_account'],
   site_saved: ['plan'],
+  // Grade, because the interesting question is whether the wall pulls people
+  // toward S+ or just collects whoever already cleared A.
+  wall_listed: ['grade', 'plan'],
   plus_reserved: ['customer_type', 'position'],
 };
 
@@ -100,7 +104,7 @@ export function isKnownEvent(name: unknown): name is EventName {
 export type PropertyValue = string | number | boolean;
 
 /** Route names the frontend may report as a surface. Closed, like event names. */
-export const SURFACES = ['home', 'scan', 'account', 'plus', 'stats', 'admin', 'not-found'] as const;
+export const SURFACES = ['home', 'scan', 'account', 'plus', 'stats', 'admin', 'wall-of-fame', 'vs', 'not-found'] as const;
 const SURFACE_SET: ReadonlySet<string> = new Set(SURFACES);
 
 export function isSurface(value: unknown): value is (typeof SURFACES)[number] {
