@@ -493,6 +493,9 @@ function bindScanForm(id, compact = false) {
   const form = document.querySelector(`#${id}`);
   if (!form) return;
 
+  const requestedTarget = new URLSearchParams(location.search).get("url");
+  if (requestedTarget) form.elements.url.value = requestedTarget;
+
   let turnstile = null;
   mountTurnstile(form.querySelector(".turnstile-slot"), "scan").then((handle) => { turnstile = handle; });
 

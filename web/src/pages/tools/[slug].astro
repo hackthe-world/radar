@@ -1,0 +1,177 @@
+---
+import toolsContent from "../../../../content/tools.json";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import "../../styles/tools.css";
+
+export function getStaticPaths() {
+  return toolsContent.items.map((tool) => ({ params: { slug: tool.slug }, props: { tool } }));
+}
+
+type Tool = (typeof toolsContent.items)[number];
+interface Props { tool: Tool }
+
+const { tool } = Astro.props;
+const shared = toolsContent.shared;
+const related = tool.related
+  .map((slug) => toolsContent.items.find((candidate) => candidate.slug === slug))
+  .filter((candidate): candidate is Tool => Boolean(candidate));
+
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+}[character]));
+const inline = (value: string) => escapeHtml(value).replace(/`([^`\n]+)`/g, "<code>$1</code>");
+const scoreLabel = tool.scoring.kind === "informational"
+  ? "Reported, not scored"
+  : tool.scoring.kind === "bonus"
+    ? `${tool.scoring.points} bonus points`
+    : `${tool.scoring.points} base points`;
+const scoringNote = tool.scoring.kind === "informational"
+  ? shared.informationalNote
+  : tool.scoring.kind === "bonus"
+    ? shared.bonusNote
+    : null;
+---
+
+<BaseLayout title={tool.metaTitle} description={tool.metaDescription} canonical={new URL(`/tools/${tool.slug}`, Astro.site)}>
+  <main id="main" tabindex="-1" class="tools-main">
+    <section class="tools-hero">
+      <div class="tools-shell">
+        <nav class="tools-breadcrumbs" aria-label="Breadcrumb">
+          <a href="/">Radar</a><span aria-hidden="true">/</span>
+          <a href="/tools">Checks</a><span aria-hidden="true">/</span>
+          <span aria-current="page">{tool.toolName}</span>
+        </nav>
+        <div class="tools-hero-grid">
+          <div>
+            <p class="section-kicker">{tool.categoryLabel}</p>
+            <h1>{tool.h1}</h1>
+            <p class="tools-lead">{tool.lead}</p>
+          </div>
+          <aside class="tool-score-card" aria-label="Scoring summary">
+            <span>Radar check</span>
+            <strong>{scoreLabel}</strong>
+            {tool.headerName && <small>Reads <code>{tool.headerName}</code></small>}
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="tool-scan" aria-labelledby="run-this-check">
+      <div class="tools-shell tool-scan-inner">
+        <div>
+          <p class="section-kicker">{shared.scanKicker}</p>
+          <h2 id="run-this-check">Run this check on your website.</h2>
+          <p>{shared.scanLead}</p>
+        </div>
+        <form action="/#scan" method="get">
+          <label class="skip-link" for="tool-domain">Website domain</label>
+          <input id="tool-domain" name="url" type="text" inputmode="url" autocomplete="url" maxlength="255" placeholder="example.com" required />
+          <button class="button" type="submit">Scan website <span aria-hidden="true">→</span></button>
+        </form>
+      </div>
+    </section>
+
+    <section class="tool-section">
+      <div class="tools-shell tool-section-grid">
+        <h2>{shared.whatItIsHeading}</h2>
+        <div class="tool-copy">
+          {tool.whatItIs.map((paragraph) => <p><Fragment set:html={inline(paragraph)} /></p>)}
+        </div>
+      </div>
+    </section>
+
+    <section class="tool-section">
+      <div class="tools-shell tool-section-grid">
+        <h2>{shared.whyHeading}</h2>
+        <div class="tool-copy">
+          {tool.whyItMatters.map((paragraph) => <p><Fragment set:html={inline(paragraph)} /></p>)}
+        </div>
+      </div>
+    </section>
+
+    <section class="tool-section">
+      <div class="tools-shell tool-section-grid">
+        <h2>{shared.howHeading}</h2>
+        <div class="tool-copy">
+          {tool.howRadarTests.map((paragraph) => <p><Fragment set:html={inline(paragraph)} /></p>)}
+          <p class="tool-honesty">{shared.honestyNote}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="tool-section">
+      <div class="tools-shell tool-section-grid">
+        <h2>{shared.bandsHeading}</h2>
+        <div class="tool-copy">
+          <p>{shared.bandsLead}</p>
+          <table class="score-table">
+            <thead><tr><th>{shared.bandsColumns.status}</th><th>{shared.bandsColumns.points}</th><th>{shared.bandsColumns.when}</th></tr></thead>
+            <tbody>
+              {tool.bands.map((band) => (
+                <tr><td><span class={`result-pill ${band.status}`}>{band.label}</span></td><td>{band.points}</td><td>{band.when}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          {scoringNote && <p class="scoring-note">{scoringNote}</p>}
+        </div>
+      </div>
+    </section>
+
+    <section class="tool-section">
+      <div class="tools-shell tool-section-grid">
+        <h2>{shared.fixHeading}</h2>
+        <div class="tool-copy">
+          <p>{tool.fix.lead}</p>
+          <div class="snippet-list">
+            {tool.fix.snippets.map((snippet) => (
+              <div class="snippet">
+                <div class="snippet-label"><span>{snippet.label}</span><small>{snippet.lang}</small></div>
+                <pre><code>{snippet.code}</code></pre>
+              </div>
+            ))}
+          </div>
+          <ul class="fix-notes">{tool.fix.notes.map((note) => <li>{note}</li>)}</ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="tool-section">
+      <div class="tools-shell tool-section-grid">
+        <h2>{shared.pitfallsHeading}</h2>
+        <div class="pitfall-grid">
+          {tool.pitfalls.map((pitfall) => (
+            <article class="pitfall-card"><h3>{pitfall.title}</h3><p>{pitfall.body}</p></article>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <section class="tool-section">
+      <div class="tools-shell tool-section-grid">
+        <h2>{shared.faqHeading}</h2>
+        <div class="tool-faq">
+          {tool.faq.map((item) => <details><summary>{item.question}</summary><p>{item.answer}</p></details>)}
+        </div>
+      </div>
+    </section>
+
+    <section class="tool-section">
+      <div class="tools-shell tool-section-grid">
+        <h2>{shared.relatedHeading}</h2>
+        <div class="related-list">
+          {related.map((item) => <a href={`/tools/${item.slug}`}>{item.toolName} <span aria-hidden="true">→</span></a>)}
+          <a href="/tools">All 18 checks <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="tools-closing">
+      <div class="tools-shell">
+        <p class="section-kicker">{shared.closingKicker}</p>
+        <h2>{shared.closingTitle}</h2>
+        <p>{shared.closingLead}</p>
+        <a class="button" href="/#scan">Scan your website <span aria-hidden="true">→</span></a>
+      </div>
+    </section>
+  </main>
+</BaseLayout>

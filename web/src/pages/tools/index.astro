@@ -1,0 +1,59 @@
+---
+import toolsContent from "../../../../content/tools.json";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import "../../styles/tools.css";
+
+const toolsByCategory = new Map(
+  toolsContent.index.groups.map((group) => [
+    group.label,
+    toolsContent.items.filter((tool) => tool.categoryLabel === group.label),
+  ]),
+);
+
+const scoreLabel = (tool: (typeof toolsContent.items)[number]) =>
+  tool.scoring.kind === "informational" ? "Reported" : `${tool.scoring.points} ${tool.scoring.kind === "bonus" ? "bonus " : ""}points`;
+---
+
+<BaseLayout title={toolsContent.index.metaTitle} description={toolsContent.index.metaDescription} canonical={new URL("/tools", Astro.site)}>
+  <main id="main" tabindex="-1" class="tools-main">
+    <section class="tools-hero">
+      <div class="tools-shell tools-index-hero">
+        <p class="section-kicker">{toolsContent.index.kicker}</p>
+        <h1>{toolsContent.index.title}</h1>
+        <p class="tools-lead">{toolsContent.index.lead}</p>
+        <p class="tools-index-note">{toolsContent.index.scoringNote}</p>
+      </div>
+    </section>
+
+    <div class="tools-shell">
+      {toolsContent.index.groups.map((group) => (
+        <section class="tool-group" aria-labelledby={`group-${group.label.toLowerCase().replaceAll(" ", "-")}`}>
+          <div class="tool-group-head">
+            <h2 id={`group-${group.label.toLowerCase().replaceAll(" ", "-")}`}>{group.label}</h2>
+            <p>{group.caption}</p>
+          </div>
+          <div class="tool-card-grid">
+            {toolsByCategory.get(group.label)?.map((tool) => (
+              <a class="tool-card" href={`/tools/${tool.slug}`}>
+                <span>
+                  <h3>{tool.toolName}</h3>
+                  <p>{tool.lead}</p>
+                </span>
+                <span class="tool-card-score">{scoreLabel(tool)} →</span>
+              </a>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+
+    <section class="tools-closing">
+      <div class="tools-shell">
+        <p class="section-kicker">{toolsContent.shared.closingKicker}</p>
+        <h2>{toolsContent.shared.closingTitle}</h2>
+        <p>{toolsContent.shared.closingLead}</p>
+        <a class="button" href="/#scan">Scan your website <span aria-hidden="true">→</span></a>
+      </div>
+    </section>
+  </main>
+</BaseLayout>

@@ -19,6 +19,7 @@ import {
 } from "./public/app.js";
 
 const homeContent = JSON.parse(readFileSync(new URL("../content/home.json", import.meta.url), "utf8"));
+const toolsContent = JSON.parse(readFileSync(new URL("../content/tools.json", import.meta.url), "utf8"));
 const appSource = readFileSync(new URL("./public/app.js", import.meta.url), "utf8");
 const builtHtml = readFileSync(new URL("../frontend/index.html", import.meta.url), "utf8");
 
@@ -49,6 +50,18 @@ assert.match(homeContent.hero.bodyFirstLine, /15\+ security checks/);
 assert.equal(homeContent.hero.proofChecks, "15+ checks");
 assert.doesNotMatch(JSON.stringify(homeContent), /40\+/);
 assert.doesNotMatch(builtHtml, /40\+/);
+
+assert.equal(toolsContent.items.length, 18);
+const toolsIndex = readFileSync(new URL("../frontend/tools.html", import.meta.url), "utf8");
+assert.match(toolsIndex, /Eighteen checks\. One page each\./);
+assert.match(toolsIndex, /<link rel="canonical" href="https:\/\/radar\.hackthe\.world\/tools">/);
+for (const tool of toolsContent.items) {
+  const page = readFileSync(new URL(`../frontend/tools/${tool.slug}.html`, import.meta.url), "utf8");
+  assert.match(page, new RegExp(`<h1>${tool.h1.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</h1>`));
+  assert.match(page, new RegExp(`href="https:\/\/radar\\.hackthe\\.world\/tools\/${tool.slug}"`));
+  assert.match(page, /How Radar tests it/);
+  assert.match(page, /How to fix it/);
+}
 
 // --- Score card and sharing ------------------------------------------------
 

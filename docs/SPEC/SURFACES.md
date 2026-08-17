@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-04
+updated: 2026-08-17
 owner: product
 ---
 
@@ -21,6 +21,8 @@ against the router by `scripts/check-surfaces.mjs`. This file covers the
 | `/account` | Show plan, scans left, recent scans, saved sites | Reserve Plus | to build |
 | `/plus` | Convert intent into a reservation | Reserve early access | to build |
 | `/stats` | Show how the web is actually scoring, so a stranger recognises their own site in it | Domain input → Scan | built |
+| `/tools` | Make all 18 checks discoverable by category and score weight | Choose a check | built |
+| `/tools/:slug` | Explain one check, its exact score bands and a practical fix | Domain input → Scan | built |
 | `/about-the-scanner` | Answer "is this safe to run?" — the URL is in Radar's own User-Agent, so operators who see it in their logs land here | Scan | to build |
 | `/admin` | Answer one question for the operator: is this worth continuing? | Read the numbers, change the range | built |
 

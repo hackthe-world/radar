@@ -7,12 +7,16 @@ import "../styles/global.css";
 interface Props {
   title?: string;
   description?: string;
+  canonical?: string | URL;
 }
 
 const {
   title = homeContent.metadata.title,
   description = homeContent.metadata.description,
+  canonical = Astro.site,
 } = Astro.props;
+
+const canonicalUrl = canonical.toString();
 
 /*
  * The mark lives on the shared CDN, not in /public. Its origin is repeated in
@@ -29,7 +33,7 @@ const FAVICON = homeContent.metadata.favicon;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#050706" />
     <meta name="description" content={description} />
-    <link rel="canonical" href={Astro.site} />
+    <link rel="canonical" href={canonicalUrl} />
     <title>{title}</title>
 
     <!--
@@ -52,7 +56,7 @@ const FAVICON = homeContent.metadata.favicon;
     <meta name="robots" content="index, follow" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Radar" />
-    <meta property="og:url" content={Astro.site} />
+    <meta property="og:url" content={canonicalUrl} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <!-- Built by scripts/build-og-image.mjs from content/home.json. Regenerate
