@@ -94,6 +94,7 @@ assert.doesNotMatch(builtHtml, /40\+/);
 
 assert.equal(toolsContent.items.length, 18);
 const toolsIndex = readFileSync(new URL("../frontend/tools.html", import.meta.url), "utf8");
+const sitemap = readFileSync(new URL("../frontend/sitemap.xml", import.meta.url), "utf8");
 assert.match(toolsIndex, /Eighteen checks\. One page each\./);
 assert.match(toolsIndex, /<link rel="canonical" href="https:\/\/radar\.hackthe\.world\/tools">/);
 for (const tool of toolsContent.items) {
@@ -102,6 +103,7 @@ for (const tool of toolsContent.items) {
   assert.match(page, new RegExp(`href="https:\/\/radar\\.hackthe\\.world\/tools\/${tool.slug}"`));
   assert.match(page, /How Radar tests it/);
   assert.match(page, /How to fix it/);
+  assert.match(sitemap, new RegExp(`<loc>https:\/\/radar\\.hackthe\\.world\/tools\/${tool.slug}<\\/loc>`));
 }
 
 // --- Score card and sharing ------------------------------------------------
