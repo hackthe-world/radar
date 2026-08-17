@@ -42,7 +42,7 @@ findings they can act on, without an account and without waiting long.
 
 - [x] The base point budget sums to exactly 100 — `scoring.test.ts`
 - [x] Every published grade boundary maps correctly — `scoring.test.ts`
-- [x] A fully hardened site scores 105 and grades S+ — `scoring.test.ts`
+- [x] A fully hardened site scores 105/100 and grades S+ — `scoring.test.ts`
 - [x] An unreachable site grades F and earns nothing for checks it did not pass — `scoring.test.ts`
 - [x] Loopback, private ranges, cloud metadata, IPv6 and internal TLDs are all rejected — `target.test.ts`
 - [x] Non-standard ports, credentials in the URL and non-http schemes are rejected — `target.test.ts`

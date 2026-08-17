@@ -18,7 +18,7 @@ The obvious answer was PostHog. Three things made it wrong here.
 
 1. **Radar would fail its own scan.** A third-party analytics script means a
    foreign origin in `script-src` and another in `connect-src`. Radar currently
-   scores 105/105 partly by keeping its CSP narrow, and `QUALITY.md` requires it
+   scores 105/100 partly by keeping its CSP narrow, and `QUALITY.md` requires it
    to score A or better on itself. Shipping a tracker that a scanner should be
    suspicious of, on the homepage of a scanner, is an argument we would lose.
 2. **A cookie means a consent banner.** Every analytics vendor that counts

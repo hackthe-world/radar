@@ -33,11 +33,26 @@
     "prompt": "radar@HackTheWorld:~$",
     "command": "security-audit yourdomain.com",
     "rows": [
-      { "title": "HTTPS Enforced", "status": "OK" },
-      { "title": "TLS Certificate", "status": "OK" },
-      { "title": "Content Security Policy (CSP)", "status": "Warning" },
-      { "title": "Subresource Integrity (SRI)", "status": "Warning" },
-      { "title": "Exposed Files", "status": "OK" }
+      {
+        "title": "HTTPS Enforced",
+        "status": "OK"
+      },
+      {
+        "title": "TLS Certificate",
+        "status": "OK"
+      },
+      {
+        "title": "Content Security Policy (CSP)",
+        "status": "Warning"
+      },
+      {
+        "title": "Subresource Integrity (SRI)",
+        "status": "Warning"
+      },
+      {
+        "title": "Exposed Files",
+        "status": "OK"
+      }
     ],
     "gradeLabel": "Overall Grade",
     "grade": "B",
@@ -66,18 +81,36 @@
     "kicker": "How it works",
     "title": "3 steps. About 10 seconds.",
     "steps": [
-      { "title": "Type your domain", "description": "A domain or a full URL. Radar scans the website origin." },
-      { "title": "Radar reads what you shipped", "description": "Headers, redirects, cookies, page content, and the technology your site announces to everyone." },
-      { "title": "Hand over the receipts", "description": "One link with the score, the findings, and the evidence behind them." }
+      {
+        "title": "Type your domain",
+        "description": "A domain or a full URL. Radar scans the website origin."
+      },
+      {
+        "title": "Radar reads what you shipped",
+        "description": "Headers, redirects, cookies, page content, and the technology your site announces to everyone."
+      },
+      {
+        "title": "Hand over the receipts",
+        "description": "One link with the score, the findings, and the evidence behind them."
+      }
     ]
   },
   "benefits": {
     "kicker": "Why Radar",
     "title": "Shipping fast is great. Shipping blind is not.",
     "items": [
-      { "title": "You cannot fix what you cannot see", "description": "Radar names the exact header, directive, and flag. Nothing to guess at." },
-      { "title": "Written for people who are not security people", "description": "Every finding says what Radar saw and why it matters, in plain words." },
-      { "title": "Proof you can forward", "description": "One link for whoever shipped it — or for the client asking whether it is safe." }
+      {
+        "title": "You cannot fix what you cannot see",
+        "description": "Radar names the exact header, directive, and flag. Nothing to guess at."
+      },
+      {
+        "title": "Written for people who are not security people",
+        "description": "Every finding says what Radar saw and why it matters, in plain words."
+      },
+      {
+        "title": "Proof you can forward",
+        "description": "One link for whoever shipped it — or for the client asking whether it is safe."
+      }
     ]
   },
   "plans": {
@@ -89,7 +122,7 @@
       "10 scans per day",
       "Last 10 scans",
       "3 saved websites",
-      "48-hour audit links"
+      "Permanent audit links"
     ],
     "freeCta": "Create a free account",
     "plusLabel": "Plus early access",
@@ -98,7 +131,7 @@
       "Detailed evidence and remediation guidance",
       "Advanced discovery on verified websites",
       "Scheduled scans and change alerts",
-      "Permanent audits and exports"
+      "Expiring links for client work, and exports"
     ],
     "plusCta": "Reserve early access"
   },
@@ -106,12 +139,30 @@
     "kicker": "FAQ",
     "title": "Straight answers before you scan.",
     "items": [
-      { "question": "Does Radar touch my website?", "answer": "No. Radar reads the same public responses your browser gets. It sends GET and HEAD only, submits nothing, and changes nothing." },
-      { "question": "What does Radar actually look at?", "answer": "Publicly visible HTTPS, redirect, header, cookie, cross-origin, page content, disclosure, and technology configuration. 12 checks are scored, 6 more appear without points." },
-      { "question": "How long does an audit link work?", "answer": "Guest links last 24 hours. Free-account links last 48 hours. Plus audits are permanent." },
-      { "question": "Why did my scan fail?", "answer": "A website can block automated requests, take too long to answer, or resolve to somewhere Radar will not go. Radar tells you which one it was." },
-      { "question": "Does a good grade mean my site is safe?", "answer": "No. Radar reads publicly visible configuration. It does not test your auth, your permissions, your database rules, or your business logic. A clean grade means the obvious doors are shut, not that there is nothing else wrong." },
-      { "question": "Why does advanced discovery need ownership verification?", "answer": "Deeper path and endpoint checks only run against websites you have verified or are authorized to test." }
+      {
+        "question": "Does Radar touch my website?",
+        "answer": "No. Radar reads the same public responses your browser gets. It sends GET and HEAD only, submits nothing, and changes nothing."
+      },
+      {
+        "question": "What does Radar actually look at?",
+        "answer": "Publicly visible HTTPS, redirect, header, cookie, cross-origin, page content, disclosure, and technology configuration. 12 checks are scored, 6 more appear without points."
+      },
+      {
+        "question": "How long does an audit link work?",
+        "answer": "Indefinitely, on every plan, guest scans included. Plus and Team can give a link an expiry when the evidence belongs to a client and should not outlive the job."
+      },
+      {
+        "question": "Why did my scan fail?",
+        "answer": "A website can block automated requests, take too long to answer, or resolve to somewhere Radar will not go. Radar tells you which one it was."
+      },
+      {
+        "question": "Does a good grade mean my site is safe?",
+        "answer": "No. Radar reads publicly visible configuration. It does not test your auth, your permissions, your database rules, or your business logic. A clean grade means the obvious doors are shut, not that there is nothing else wrong."
+      },
+      {
+        "question": "Why does advanced discovery need ownership verification?",
+        "answer": "Deeper path and endpoint checks only run against websites you have verified or are authorized to test."
+      }
     ]
   },
   "closing": {
@@ -123,6 +174,7 @@
   "footer": {
     "tagline": "What your site tells strangers, in plain words.",
     "account": "Account",
+    "wall": "Wall of Fame",
     "plus": "Plus early access",
     "contactLabel": "Contact",
     "contactEmail": "team@radar.hackthe.world"

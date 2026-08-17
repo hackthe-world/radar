@@ -17,7 +17,8 @@ import {
   BONUS_MAX,
   gradeFor,
   scoreFindings,
-  SCORE_MAX,
+  SCORE_CEILING,
+  SCORE_SCALE,
   summarise,
 } from '../../backend/src/scanner/scoring.js';
 import { buildContext, findingById, PERFECT_HEADERS } from './helpers.js';
@@ -26,7 +27,7 @@ describe('point budget', () => {
   it('sums to exactly 100 across the base checks', () => {
     const total = Object.values(BASE_POINT_BUDGET).reduce((sum, points) => sum + points, 0);
     expect(total).toBe(BASE_MAX);
-    expect(BASE_MAX + BONUS_MAX).toBe(SCORE_MAX);
+    expect(BASE_MAX + BONUS_MAX).toBe(SCORE_CEILING);
   });
 
   it('matches the published table check by check', () => {
@@ -87,6 +88,15 @@ describe('a fully hardened site', () => {
     expect(score.total).toBe(105);
   });
 
+  // The bonus is only legible as a bonus if the denominator stays put. A site
+  // that earns it posts 105/100, not 105/105 — the second reads as "complete",
+  // which is what every site clearing the base checks already is.
+  it('reports the total above a denominator that stays at 100', () => {
+    expect(score.max).toBe(SCORE_SCALE);
+    expect(SCORE_SCALE).toBe(100);
+    expect(score.total).toBeGreaterThan(score.max);
+  });
+
   it('is the only way to reach S+', () => {
     expect(score.grade).toBe('S+');
   });
@@ -137,8 +147,8 @@ describe('an unreachable site', () => {
     }
   });
 
-  it('never returns a negative or over-max score', () => {
+  it('never returns a negative or over-ceiling score', () => {
     expect(score.base).toBeGreaterThanOrEqual(0);
-    expect(score.total).toBeLessThanOrEqual(SCORE_MAX);
+    expect(score.total).toBeLessThanOrEqual(SCORE_CEILING);
   });
 });

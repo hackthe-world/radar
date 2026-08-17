@@ -46,6 +46,30 @@ export function optionalString(
   return value;
 }
 
+/**
+ * A field that must be present, and is either `null` or a whole number in range.
+ *
+ * `null` is a value here rather than an absence. `{"expiresInHours": null}` says
+ * "make this permanent"; omitting the field says nothing at all. Those are
+ * different requests and only one of them is answerable, so `undefined` is
+ * rejected while `null` passes straight through.
+ */
+export function requireNullableInt(
+  source: Record<string, unknown>,
+  field: string,
+  options: { min: number; max: number },
+): number | null {
+  const raw = source[field];
+  if (raw === null) return null;
+  if (typeof raw !== 'number' || !Number.isInteger(raw)) {
+    throw badRequest(`"${field}" must be a whole number of hours, or null.`, { field });
+  }
+  if (raw < options.min || raw > options.max) {
+    throw badRequest(`"${field}" must be between ${options.min} and ${options.max}.`, { field });
+  }
+  return raw;
+}
+
 export function requireEnum<T extends string>(
   source: Record<string, unknown>,
   field: string,

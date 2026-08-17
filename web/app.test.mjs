@@ -4,21 +4,26 @@ import {
   accountDisplayName,
   apiHeaders,
   cardHostFrom,
+  classifyTurnstileError,
+  currentExpiryChoice,
   displayHost,
   formatDate,
   gradeColour,
   gradeLadderRows,
   normalizeTarget,
   routeFor,
+  scannedAtParts,
   scoreCardCopy,
   scoreCardFileName,
   shareMessage,
   shareTargets,
+  turnstileFailureMessage,
 } from "./public/app.js";
 
 const homeContent = JSON.parse(readFileSync(new URL("../content/home.json", import.meta.url), "utf8"));
 const appSource = readFileSync(new URL("./public/app.js", import.meta.url), "utf8");
 const builtHtml = readFileSync(new URL("../frontend/index.html", import.meta.url), "utf8");
+const css = readFileSync(new URL("./src/styles/global.css", import.meta.url), "utf8");
 
 assert.equal(normalizeTarget(" example.com "), "https://example.com");
 assert.equal(normalizeTarget("http://example.com/path"), "http://example.com/path");
@@ -27,7 +32,45 @@ assert.deepEqual(routeFor("/account"), { name: "account" });
 assert.deepEqual(routeFor("/admin"), { name: "admin" });
 assert.deepEqual(routeFor("/stats"), { name: "stats" });
 assert.deepEqual(routeFor("/stats/"), { name: "stats" });
+assert.deepEqual(routeFor("/wall-of-fame"), { name: "wall-of-fame" });
+assert.deepEqual(routeFor("/wall-of-fame/"), { name: "wall-of-fame" });
+// The slug is the key in content/vs.json, so a comparison page is added by
+// editing content rather than code.
+assert.deepEqual(routeFor("/vs/securityheaders"), { name: "vs", slug: "securityheaders" });
+assert.deepEqual(routeFor("/vs/mozilla-observatory/"), { name: "vs", slug: "mozilla-observatory" });
+// Uppercase and path traversal are not slugs. A /vs URL that does not match
+// must reach the 404, never the renderer — an unknown slug renders nothing, and
+// "nothing" and "a page we have not written yet" should not look identical.
+assert.deepEqual(routeFor("/vs/Foo"), { name: "not-found" });
+assert.deepEqual(routeFor("/vs/a/b"), { name: "not-found" });
+assert.deepEqual(routeFor("/vs/"), { name: "not-found" });
 assert.equal(formatDate(null), "Permanent");
+
+// The report header sets date, time and duration as three separate segments, so
+// the two halves must come back apart rather than as one formatted string.
+const parts = scannedAtParts(1785000000);
+assert.ok(parts.date.length > 0 && parts.time.length > 0);
+assert.ok(!parts.date.includes(parts.time), "The date segment must not repeat the time");
+assert.doesNotMatch(parts.date, /:/, "The date segment must carry no clock time");
+
+// The expiry select shows the lifetime in force. A permanent link is exactly
+// "Never", and a preset duration maps to its own option.
+assert.equal(currentExpiryChoice(null, 1785000000), "permanent");
+assert.equal(currentExpiryChoice(undefined, 1785000000), "permanent");
+assert.equal(currentExpiryChoice(1785000000 + 24 * 3600, 1785000000), "24");
+assert.equal(currentExpiryChoice(1785000000 + 168 * 3600, 1785000000), "168");
+// An expiry that matches no preset must fall back to the placeholder rather than
+// round itself to the nearest option — that would tell somebody their client's
+// link dies at a time it does not.
+assert.equal(currentExpiryChoice(1785000000 + 5 * 3600, 1785000000), "");
+assert.equal(currentExpiryChoice(1785000000 + 3600, null), "");
+
+// The row markup lost its numbered index column; the stale mobile override that
+// still targeted it reflowed the verdict pill onto its own full-width line.
+assert.doesNotMatch(appSource, /summary><span class="index"/);
+// minmax(0, 1fr) is what lets a long check name wrap instead of shoving the
+// pill out of the row, so the track definition is worth pinning.
+assert.match(css, /\.finding summary \{[^}]*minmax\(0, 1fr\)/);
 assert.equal(accountDisplayName({ email: null }), "Signed-in account");
 
 const authenticated = await apiHeaders({ "content-type": "application/json" }, {
@@ -52,12 +95,12 @@ assert.doesNotMatch(builtHtml, /40\+/);
 
 const failingReport = {
   target: { host: "example.com", url: "https://example.com/" },
-  score: { total: 45, max: 105, grade: "F" },
+  score: { total: 45, max: 100, grade: "F" },
   summary: { passed: 7, warnings: 9, failed: 4, informational: 2 },
 };
 
 const card = scoreCardCopy(failingReport);
-assert.equal(card.headline, "example.com scored 45/105 on Radar");
+assert.equal(card.headline, "example.com scored 45/100 on Radar");
 assert.equal(card.gradeLine, "Grade: F");
 assert.equal(card.tallyText, "7 passed · 9 warnings · 4 failed");
 assert.equal(card.site, "example.com");
@@ -65,13 +108,13 @@ assert.equal(card.site, "example.com");
 // the two would print the wrong domain on every card.
 assert.equal(card.brandHost, "radar.hackthe.world");
 assert.equal(scoreCardCopy(failingReport, "staging.radar.hackthe.world").brandHost, "staging.radar.hackthe.world");
-assert.equal(card.alt, "example.com scored 45/105 on Radar. Grade: F. 7 passed · 9 warnings · 4 failed.");
+assert.equal(card.alt, "example.com scored 45/100 on Radar. Grade: F. 7 passed · 9 warnings · 4 failed.");
 
-// The card quotes the report's own denominator. `score.max` is 105 because the
-// Permissions-Policy bonus sits outside the 100-point base budget, and a card
-// that disagreed with the page it came from would be the overclaiming this
-// product exists to point at.
-assert.match(card.score, /^\d+\/105$/);
+// The card quotes the report's own denominator, and that denominator is always
+// 100. The Permissions-Policy bonus sits above the base budget, so a hardened
+// site posts "103/100" and the overflow is the flex. A card that disagreed with
+// the page it came from would be the overclaiming this product exists to point at.
+assert.match(card.score, /^\d+\/100$/);
 
 // One warning is a warning. The tally is the line people read first.
 assert.equal(scoreCardCopy({ ...failingReport, summary: { passed: 1, warnings: 1, failed: 1 } }).tallyText, "1 passed · 1 warning · 1 failed");
@@ -103,7 +146,7 @@ assert.notEqual(gradeColour("A"), gradeColour("C"));
 assert.notEqual(gradeColour("C"), gradeColour("F"));
 
 const message = shareMessage(card);
-assert.equal(message, "example.com scored 45/105 on Radar. Grade: F — 7 passed · 9 warnings · 4 failed.");
+assert.equal(message, "example.com scored 45/100 on Radar. Grade: F — 7 passed · 9 warnings · 4 failed.");
 assert.ok(message.length < 260, "The post text must survive a 280-character limit with a URL after it");
 
 const targets = shareTargets(message, "https://radar.hackthe.world/scan/k3mq7xd9");
@@ -140,6 +183,41 @@ assert.equal(ladder[0].tone, "pass");
 assert.equal(ladder[2].tone, "fail");
 // A band with a real site in it never reads as 0% — "0%" must mean "none".
 assert.equal(gradeLadderRows([{ grade: "S", sites: 1, share: 0.0002 }, { grade: "F", sites: 9999, share: 0.9998 }])[0].share, "0.1%");
+
+// --- Turnstile failures ----------------------------------------------------
+
+// A site key configured for the wrong hostname is Radar's bug. The old code
+// discarded the error and told the visitor to check their extensions, which
+// sent them to fix a machine that was never broken.
+const wrongDomain = classifyTurnstileError("110200");
+assert.equal(wrongDomain.scope, "config");
+assert.equal(wrongDomain.fatal, true);
+assert.match(turnstileFailureMessage({ error: wrongDomain }), /our bug, not your browser/);
+assert.match(turnstileFailureMessage({ error: wrongDomain }), /110200/);
+
+// Longest prefix wins, so "1101" must not swallow the browser codes.
+assert.equal(classifyTurnstileError("110500").scope, "browser");
+assert.equal(classifyTurnstileError("110510").scope, "browser");
+assert.equal(classifyTurnstileError("110100").scope, "config");
+assert.equal(classifyTurnstileError("200100").scope, "clock");
+
+// Transient codes are the visitor's environment and Turnstile retries them, so
+// they must never short-circuit the wait.
+const transient = classifyTurnstileError("600010");
+assert.equal(transient.scope, "environment");
+assert.equal(transient.fatal, false);
+assert.match(turnstileFailureMessage({ error: transient }), /extension, VPN or network filter/);
+
+// Every message carries the code. Without it a bug report is a guess.
+for (const code of ["110200", "110100", "200100", "110500", "600010", "300030"]) {
+  assert.match(turnstileFailureMessage({ error: classifyTurnstileError(code) }), new RegExp(code));
+}
+
+// No code means genuinely no information, and guessing would be worse than the
+// original copy. A missing handle is the same case.
+assert.equal(classifyTurnstileError(undefined).code, "unknown");
+assert.equal(turnstileFailureMessage(null), turnstileFailureMessage({ error: null }));
+assert.match(turnstileFailureMessage(null), /Radar could not verify your browser/);
 
 for (const [, path] of appSource.matchAll(/homeContent\.([A-Za-z0-9_.]+)/g)) {
   const value = path.split(".").reduce((current, key) => current?.[key], homeContent);

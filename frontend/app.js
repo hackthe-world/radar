@@ -21,6 +21,20 @@ function readHomeContent() {
 
 const homeContent = typeof document === "undefined" ? null : readHomeContent();
 
+/** Comparison-page copy. Same data-block mechanism as the home content. */
+function readJsonBlock(id) {
+  const node = typeof document === "undefined" ? null : document.getElementById(id);
+  if (node === null) return null;
+  try {
+    return JSON.parse(node.textContent);
+  } catch (error) {
+    console.error(`Radar could not read the content block "${id}".`, error);
+    return null;
+  }
+}
+
+const vsContent = readJsonBlock("radar-vs-content");
+
 const categoryNames = {
   transport: "HTTPS and TLS",
   headers: "Security headers",
@@ -31,6 +45,49 @@ const categoryNames = {
   disclosure: "Public disclosure",
   technology: "Technology",
 };
+
+/*
+ * Inline SVG, drawn from the same stroke vocabulary so the row of share
+ * buttons reads as one set. Inline because a strict CSP with no external
+ * origins is the policy Radar scores itself against — an icon font or a
+ * sprite fetched from a CDN would cost a directive to save a few bytes.
+ */
+const ICONS = {
+  download: '<svg class="icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8m0 0 3-3m-3 3L5 7M2.5 13h11"/></svg>',
+  link: '<svg class="icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.6 9.4a2.5 2.5 0 0 0 3.6 0l2-2a2.5 2.5 0 0 0-3.5-3.6l-.6.6"/><path d="M9.4 6.6a2.5 2.5 0 0 0-3.6 0l-2 2a2.5 2.5 0 0 0 3.5 3.6l.6-.6"/></svg>',
+  x: '<svg class="icon" viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M12.4 1.6h2.1L9.9 6.9l5.4 7.5h-4.2L7.8 10l-3.8 4.4H1.9l4.9-5.6-5.2-7.2h4.3l3 4.1 3.5-4.1Zm-.7 11.5h1.2L5.3 2.8H4l7.7 10.3Z"/></svg>',
+  reddit: '<svg class="icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="9.7" r="5"/><circle cx="11.9" cy="3.1" r="1.2"/><path d="M8 4.7 10.8 3"/><path d="M6.3 9.3h.01M9.7 9.3h.01" stroke-width="1.9"/><path d="M6.2 11.5c.5.4 1.1.6 1.8.6s1.3-.2 1.8-.6"/></svg>',
+  lock: '<svg class="icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="7" width="9.6" height="6.4" rx="1.6"/><path d="M5.5 7V5.3a2.5 2.5 0 0 1 5 0V7"/></svg>',
+  chevron: '<svg class="icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>',
+};
+
+const STATUS_ICONS = {
+  pass: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="m5.4 8.2 1.9 1.9 3.4-3.9"/></svg>',
+  warn: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.9v3.5M8 10.9h.01"/></svg>',
+  fail: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="m6 6 4 4M10 6l-4 4"/></svg>',
+  info: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.5v3.4M8 5.2h.01"/></svg>',
+};
+
+/*
+ * The check list lost its filter pills to the new layout, so each row carries
+ * its category as a short code instead. It is the same grouping, readable
+ * without a control to operate.
+ */
+const categoryCodes = {
+  transport: "TLS",
+  headers: "Headers",
+  csp: "CSP",
+  cookies: "Cookies",
+  content: "Content",
+  cors: "CORS",
+  disclosure: "Disclosure",
+  technology: "Tech",
+};
+
+/* Sentence case. "FAIL" shouted at somebody about their own website. */
+const statusWords = { pass: "Passed", warn: "Warning", fail: "Failed", info: "Info" };
+
+const statusKey = (status) => (statusWords[status] ? status : "info");
 
 let cataloguePromise;
 let clerkPromise;
@@ -60,6 +117,13 @@ export function routeFor(pathname) {
   if (pathname === "/plus" || pathname === "/plus/") return { name: "plus" };
   if (pathname === "/stats" || pathname === "/stats/") return { name: "stats" };
   if (pathname === "/admin" || pathname === "/admin/") return { name: "admin" };
+  if (pathname === "/wall-of-fame" || pathname === "/wall-of-fame/") return { name: "wall-of-fame" };
+  // The slug is the key in content/vs.json, so adding a comparison page is a
+  // content edit rather than a code change. Unknown slugs fall through to the
+  // 404 below rather than rendering an empty page, so a typo in a link is
+  // visible instead of looking like a page nobody finished.
+  const vs = pathname.match(/^\/vs\/([a-z0-9-]+)\/?$/);
+  if (vs) return { name: "vs", slug: vs[1] };
   if (pathname === "/" || pathname === "") return { name: "home" };
   return { name: "not-found" };
 }
@@ -72,6 +136,20 @@ function currentSurface() {
 export function formatDate(epochSeconds) {
   if (!epochSeconds) return "Permanent";
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(epochSeconds * 1000));
+}
+
+/**
+ * The scan time, split so the header can set date, time and duration as three
+ * segments with a separator between them. Two formatters rather than slicing
+ * `formatDate`'s output — where the comma falls between date and time is a
+ * property of the locale, not something to pattern-match.
+ */
+export function scannedAtParts(epochSeconds) {
+  const when = new Date(epochSeconds * 1000);
+  return {
+    date: new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(when),
+    time: new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(when),
+  };
 }
 
 export function accountDisplayName(user) {
@@ -292,7 +370,7 @@ async function mountTurnstile(slot, action, onChange = () => {}, appearance = "i
   }
   if (!slot.isConnected) return null;
 
-  const state = { token: null, id: null, required: config.required === true };
+  const state = { token: null, id: null, required: config.required === true, error: null };
   state.id = turnstile.render(slot, {
     sitekey: config.siteKey,
     action,
@@ -310,17 +388,30 @@ async function mountTurnstile(slot, action, onChange = () => {}, appearance = "i
     // check debuggable: when a submission is refused, you can see whether the
     // widget ever produced a token.
     appearance,
-    callback: (token) => { state.token = token; onChange(token); },
+    callback: (token) => { state.token = token; state.error = null; onChange(token); },
     "expired-callback": () => { state.token = null; onChange(null); },
     "timeout-callback": () => { state.token = null; onChange(null); },
-    "error-callback": () => { state.token = null; onChange(null); },
+    // Turnstile hands the reason in. Radar used to drop it on the floor, so a
+    // site key pointed at the wrong hostname and a visitor behind a VPN both
+    // came out as the same nine-second wait and the same message blaming the
+    // visitor's browser — one of which is our bug. Keep the code. Returning
+    // nothing leaves Turnstile's own retry behaviour alone.
+    "error-callback": (code) => {
+      state.token = null;
+      state.error = classifyTurnstileError(code);
+      console.warn(`Radar's verification challenge failed — Turnstile ${state.error.code}: ${state.error.detail}`);
+      onChange(null);
+    },
   });
 
   const handle = {
     get token() { return state.token; },
     get required() { return state.required; },
+    /** The last classified failure, or null. See `turnstileFailureMessage`. */
+    get error() { return state.error; },
     reset() {
       state.token = null;
+      state.error = null;
       try { turnstile.reset(state.id); } catch (error) { console.warn("Radar could not reset the verification challenge.", error); }
       onChange(null);
     },
@@ -360,6 +451,10 @@ function awaitTurnstileToken(handle, timeoutMs = 9000) {
     const startedAt = Date.now();
     const poll = () => {
       if (handle.token) return resolve(handle.token);
+      // A configuration error is permanent — Turnstile will not retry its way
+      // out of a hostname that is not on the allowlist. Waiting out the full
+      // timeout would only delay a verdict that is already decided.
+      if (handle.error?.fatal) return resolve(false);
       if (Date.now() - startedAt >= timeoutMs) return resolve(false);
       window.setTimeout(poll, 150);
     };
@@ -367,9 +462,65 @@ function awaitTurnstileToken(handle, timeoutMs = 9000) {
   });
 }
 
-/** Copy for the one case where verification never completes. */
+/**
+ * What a Turnstile error code means, in the terms that decide what to say.
+ *
+ * `scope` answers the only question the copy cares about: whose problem is
+ * this? Telling someone to disable their extensions when the real fault is a
+ * site key configured for the wrong hostname sends them to fix a machine that
+ * was never broken, and hides the bug from us at the same time.
+ *
+ * Matched by prefix, most specific first — Cloudflare groups its codes into
+ * families and only publishes the leading digits for some of them.
+ * Reference: developers.cloudflare.com/turnstile/troubleshooting/client-side-errors/
+ */
+const TURNSTILE_ERROR_RULES = [
+  { prefix: "110200", scope: "config", detail: "this hostname is not on the site key's allowed-domains list" },
+  { prefix: "110420", scope: "config", detail: "the widget action was rejected" },
+  { prefix: "1101", scope: "config", detail: "the site key is not valid" },
+  { prefix: "200100", scope: "clock", detail: "this device's clock is out of sync" },
+  { prefix: "110500", scope: "browser", detail: "this browser is not supported" },
+  { prefix: "110510", scope: "browser", detail: "the browser reported an inconsistent user agent" },
+  // Longest prefix wins, so a new rule can be appended without anyone having to
+  // notice that "1101" would otherwise have swallowed "110500".
+].sort((a, b) => b.prefix.length - a.prefix.length);
+
+/** Normalise whatever `error-callback` was handed into a rule. */
+export function classifyTurnstileError(code) {
+  const text = typeof code === "string" || typeof code === "number" ? String(code) : "";
+  const rule = TURNSTILE_ERROR_RULES.find((candidate) => text.startsWith(candidate.prefix));
+  if (rule) return { code: text, scope: rule.scope, detail: rule.detail, fatal: rule.scope === "config" };
+  // Everything else — 300***, 600***, network blips — is transient by design and
+  // Turnstile retries on its own, so it is not fatal and the visitor's setup
+  // really is the likeliest cause.
+  return { code: text || "unknown", scope: "environment", detail: "the challenge did not complete", fatal: false };
+}
+
+/** Copy for the case where verification never completes. */
 const TURNSTILE_TIMEOUT_MESSAGE =
   "Radar could not verify your browser. Reload the page and try again — an extension or network filter may be blocking the check.";
+
+/**
+ * What to show when no token arrived.
+ *
+ * Falls back to the old message when the widget never reported a reason, which
+ * is the genuinely ambiguous case: the token simply never turned up and any
+ * guess about why would be exactly that.
+ */
+export function turnstileFailureMessage(handle) {
+  const error = handle?.error ?? null;
+  if (error === null) return TURNSTILE_TIMEOUT_MESSAGE;
+  if (error.scope === "config") {
+    return `Radar's own verification setup is wrong — ${error.detail} (Turnstile ${error.code}). That is our bug, not your browser.`;
+  }
+  if (error.scope === "clock") {
+    return `Radar could not verify your browser because ${error.detail} (Turnstile ${error.code}). Correct the system time and reload.`;
+  }
+  if (error.scope === "browser") {
+    return `Radar could not verify this browser — ${error.detail} (Turnstile ${error.code}). Try a current version of Chrome, Firefox, Safari or Edge.`;
+  }
+  return `Radar could not verify your browser (Turnstile ${error.code}). Reload the page and try again — an extension, VPN or network filter may be blocking the check.`;
+}
 
 function navigate(path) {
   history.pushState({}, "", path);
@@ -458,7 +609,7 @@ function bindScanForm(id, compact = false) {
       turnstileToken = await awaitTurnstileToken(turnstile);
       if (turnstileToken === false) {
         message.dataset.kind = "error";
-        message.textContent = TURNSTILE_TIMEOUT_MESSAGE;
+        message.textContent = turnstileFailureMessage(turnstile);
         button.disabled = false;
         resetScanButton();
         return;
@@ -689,7 +840,7 @@ async function loadCatalogue() {
 // whether it is interesting. An image says the interesting part up front.
 //
 // **The card names the website it scanned.** An anonymous "my website scored
-// 45/105" is a claim nobody can place; the host is what makes it a result. The
+// 45/100" is a claim nobody can place; the host is what makes it a result. The
 // card still carries only what the report page already shows any visitor with
 // the link — a score, a grade and three counts — and never a finding, an
 // evidence value or anything describing *how* a site is weak. That line is the
@@ -777,11 +928,13 @@ export function scoreCardFileName(report) {
  * Pure, and exported, so `web/app.test.mjs` can assert the wording and the
  * arithmetic without a canvas or a DOM.
  *
- * `score.max` is 105, not 100 — the Permissions-Policy bonus sits outside the
- * 100-point base budget (see backend/src/scanner/scoring.ts). The card quotes
- * the report's own numbers rather than rounding to a friendlier denominator,
- * because a card that disagrees with the page it came from is a bug, and
- * `docs/INTENT/COPY.md` requires shipped numbers to be the real ones.
+ * `score.max` is always 100, and `score.total` can legitimately be higher: the
+ * Permissions-Policy bonus sits above the base budget (see
+ * backend/src/scanner/scoring.ts), so a hardened site posts "103/100". That
+ * overflow is the point — it is what a bonus is supposed to look like, and it is
+ * the most shareable number the card can carry. The card quotes the report's own
+ * figures rather than a friendlier denominator, because a card that disagrees
+ * with the page it came from is a bug.
  *
  * `brandHost` is Radar's own address for the footer — the advertisement. It is
  * a different thing from the scanned host in the headline, and conflating the
@@ -868,8 +1021,8 @@ function runsWidth(ctx, runs) {
 /**
  * Largest size at or below `from` that fits `maxWidth`.
  *
- * Measured rather than assumed because the card has to hold both "7/105" and
- * "105/105", in whichever font the viewer's machine actually has. A headline
+ * Measured rather than assumed because the card has to hold both "7/100" and
+ * "105/100", in whichever font the viewer's machine actually has. A headline
  * that overflows the canvas is silently clipped, which is the one failure mode
  * nobody would notice before it was posted.
  */
@@ -1044,17 +1197,83 @@ async function reportPage(id) {
  * Four actions, because they are four different intentions: send it to the
  * person who owns the site, keep the image, tell a timeline, tell a forum.
  */
+/**
+ * Grades Radar will render a badge for. Must match `PUBLISHABLE` in
+ * `backend/src/lib/badge.ts` — the server is the authority, this is only about
+ * whether to offer the snippet. Offering it for a grade the endpoint then
+ * refuses to render would hand someone a broken image for their own README.
+ */
+const BADGE_GRADES = new Set(["S+", "S", "A", "B"]);
+
+/**
+ * The badge snippet, shown only to sites that earned one.
+ *
+ * This is the cheapest distribution Radar has: the badge sits in a README on an
+ * indexed page, carries a link back, and is seen by everyone who reads that
+ * project. It is offered rather than automatic because the person pasting it is
+ * vouching for us on their own page, and that has to be their choice.
+ *
+ * Below the floor there is no snippet and no mention of one. A "your grade is
+ * too low for a badge" prompt would turn the good news into a scolding on the
+ * one screen where somebody just found out their site has problems.
+ */
+function badgeBlock(report) {
+  if (!BADGE_GRADES.has(report.score.grade)) return "";
+  const host = report.target.host;
+  const badgeUrl = `${location.origin}/badge/${encodeURIComponent(host)}.svg`;
+  const reportUrl = `${location.origin}/scan/${encodeURIComponent(report.id)}`;
+  const markdown = `[![Radar security grade](${badgeUrl})](${reportUrl})`;
+
+  return `<section class="report-extra badge-block" aria-labelledby="badge-title">
+    <p class="section-kicker">Badge</p>
+    <h2 id="badge-title">Grade ${escapeHtml(report.score.grade)} — put it on the README.</h2>
+    <p class="section-lead">The badge reads your latest grade each time it loads, so it stays honest without you doing anything. It never shows a grade below B, on any site.</p>
+    <img class="badge-preview" src="${escapeHtml(badgeUrl)}" alt="Radar grade badge for ${escapeHtml(host)}" width="88" height="20" />
+    <label class="badge-snippet">
+      <span>Markdown</span>
+      <input type="text" id="badge-markdown" readonly value="${escapeHtml(markdown)}" spellcheck="false" />
+    </label>
+    <div class="share-actions">
+      <button class="button button-quiet" type="button" id="copy-badge">Copy Markdown</button>
+    </div>
+  </section>`;
+}
+
+function bindBadgeBlock(report) {
+  const button = document.querySelector("#copy-badge");
+  const field = document.querySelector("#badge-markdown");
+  if (!button || !field) return;
+  button.addEventListener("click", async () => {
+    // select() first so the value is visibly selected even when the clipboard
+    // write is refused — the user can then copy it by hand instead of being
+    // told "copied" by a button that did nothing.
+    field.select();
+    try {
+      await navigator.clipboard.writeText(field.value);
+      button.textContent = "Copied";
+      window.setTimeout(() => { button.textContent = "Copy Markdown"; }, 2200);
+      track("report_shared", { method: "badge" });
+    } catch (error) {
+      console.warn("Radar could not write to the clipboard.", error);
+      button.textContent = "Press Ctrl+C";
+    }
+  });
+}
+
 function shareBlock() {
-  return `<section class="share-block" id="share-result" aria-labelledby="share-result-title">
-    <p class="section-kicker">Share result</p>
-    <h2 id="share-result-title">Post the score card.</h2>
-    <p class="share-lead">A 1200&times;630 PNG, ready for any timeline. It carries the website, the score, the grade and the tally — never a finding or a piece of evidence.</p>
+  /*
+   * No kicker, no headline, no lead. The card carries the website, the score,
+   * the grade and the tally in the artefact itself — a paragraph above it
+   * describing a picture that is already on screen was furniture, and it was
+   * pushing the buttons people came for below the fold.
+   */
+  return `<section class="share-block" id="share-result" aria-label="Score card">
     <canvas class="share-card" id="score-card" role="img" aria-label=""></canvas>
     <div class="share-actions">
-      <button class="button" type="button" id="download-score-card">Download score card</button>
-      <button class="button button-quiet" type="button" id="copy-report-link">Copy report link</button>
-      <button class="button button-quiet share-x" type="button" id="share-on-x"><i class="share-glyph" aria-hidden="true">&#120143;</i> Share on X</button>
-      <button class="button button-quiet share-reddit" type="button" id="share-on-reddit">Share on Reddit</button>
+      <button class="button" type="button" id="download-score-card">${ICONS.download} Download score card</button>
+      <button class="button button-quiet" type="button" id="copy-report-link">${ICONS.link} Copy report link</button>
+      <button class="button button-quiet share-x" type="button" id="share-on-x">${ICONS.x} Share on X</button>
+      <button class="button button-quiet share-reddit" type="button" id="share-on-reddit">${ICONS.reddit} Share on Reddit</button>
     </div>
     <p class="share-note" id="share-note" aria-live="polite"></p>
   </section>`;
@@ -1147,58 +1366,198 @@ const unscannableCopy = {
   },
 };
 
-function renderReport(payload) {
-  const { report, createdAt, expiresAt, permanent } = payload;
-  document.title = `RADAR | ${report.target.host} security audit`;
-  const categories = [...new Set(report.findings.map((finding) => finding.category))];
-  const notes = report.meta?.notes || [];
-  // Branch on `outcome`, never on the score: an unscannable report still carries
-  // one, and it describes a bot wall.
-  const unscannable = report.outcome === "unscannable";
+/**
+ * What an owner may change a link's lifetime to.
+ *
+ * Deliberately coarse. A free-text hours box would let someone type 3, walk
+ * away, and spend the afternoon unsure whether they meant hours or days — and
+ * every report is permanent until somebody deliberately picks one of these, so
+ * the cost of getting the list slightly wrong is zero.
+ */
+const EXPIRY_CHOICES = [
+  { value: "permanent", label: "Never", hours: null },
+  { value: "1", label: "In 1 hour", hours: 1 },
+  { value: "24", label: "In 24 hours", hours: 24 },
+  { value: "168", label: "In 7 days", hours: 168 },
+  { value: "720", label: "In 30 days", hours: 720 },
+];
+
+function expiryStatusText(expiresAt) {
+  return expiresAt
+    ? `This audit link stops working ${formatDate(expiresAt)}.`
+    : "This audit link is permanent.";
+}
+
+/**
+ * The link's lifetime, and the control to change it when the reader owns the
+ * report and their plan includes it.
+ *
+ * The sentence states what is true now; the select is an action menu that
+ * returns to its placeholder afterwards. That split is on purpose — a select
+ * showing the *current* setting would have to invent an answer for a link
+ * whose expiry was set before these presets existed, or set by an older one.
+ */
+/*
+ * Which preset, if any, describes the lifetime in force. A permanent link is
+ * exactly "Never", so the select can show the truth. An expiry set before these
+ * presets existed matches nothing and falls back to the placeholder rather than
+ * rounding itself to the nearest option and misreporting when the link dies.
+ */
+export function currentExpiryChoice(expiresAt, createdAt) {
+  if (expiresAt === null || expiresAt === undefined) return "permanent";
+  if (!createdAt) return "";
+  const hours = Math.round((expiresAt - createdAt) / 3600);
+  return EXPIRY_CHOICES.find((choice) => choice.hours === hours)?.value ?? "";
+}
+
+function expiryNotice(payload) {
+  const status = `<span class="expiry-status">${ICONS.lock}<span class="expiry-text">${escapeHtml(expiryStatusText(payload.expiresAt))}</span></span>`;
+  if (!payload.canSetExpiry) return `<div class="expiry-bar" id="expiry-notice">${status}</div>`;
+
+  const selected = currentExpiryChoice(payload.expiresAt, payload.createdAt);
+  return `<div class="expiry-bar" id="expiry-notice">
+    ${status}
+    <label class="expiry-control">
+      <span>Expire this link</span>
+      <select id="expiry-select">
+        <option value="" ${selected ? "" : "selected"} disabled>Choose…</option>
+        ${EXPIRY_CHOICES.map((choice) => `<option value="${escapeHtml(choice.value)}" ${choice.value === selected ? "selected" : ""}>${escapeHtml(choice.label)}</option>`).join("")}
+      </select>
+    </label>
+  </div>`;
+}
+
+function bindExpiryControl(payload) {
+  const select = document.querySelector("#expiry-select");
+  if (!select) return;
+  const status = document.querySelector("#expiry-notice .expiry-text");
+
+  select.addEventListener("change", async () => {
+    const choice = EXPIRY_CHOICES.find((item) => item.value === select.value);
+    if (!choice) return;
+    const previous = expiryStatusText(payload.expiresAt);
+    select.disabled = true;
+    status.textContent = "Saving…";
+
+    try {
+      const result = await api(`/api/scan/${encodeURIComponent(payload.report.id)}/expiry`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expiresInHours: choice.hours }),
+      });
+      payload.expiresAt = result.expiresAt;
+      status.textContent = expiryStatusText(result.expiresAt);
+    } catch (error) {
+      // Restate the lifetime that is still in force. "Something went wrong" on a
+      // control like this leaves someone unsure whether the link they just sent
+      // a client is about to die, which is the one thing they were deciding.
+      status.textContent = `${previous} That change did not save — ${error.message}`;
+    } finally {
+      select.disabled = false;
+    }
+  });
+}
+
+/**
+ * A scan that could not read the website. Rendered instead of a report, never
+ * alongside one.
+ *
+ * Radar used to show the full furniture here — the hero, the filters, the
+ * findings list, the technology cards — with the score suppressed and a red
+ * notice on top. Every one of those findings described the bot wall that
+ * answered instead of the website, so the page read as an audit of a site
+ * Radar never actually saw. Someone skimming it came away with conclusions
+ * about their own security posture drawn entirely from Cloudflare's challenge
+ * page. A confidently wrong report is worse than no report.
+ *
+ * What is left is the error and the evidence *for the error*: what Radar asked
+ * for and what answered. That is not a result, it is the reason there is no
+ * result, and withholding it would just make the failure unexplainable.
+ */
+function renderUnscannable(report, createdAt) {
   const reason = unscannableCopy[report.unscannableReason] || unscannableCopy.no_page_served;
   main.innerHTML = `<section class="page-shell"><div class="container">
-    <div class="report-hero">
-      <div class="report-target"><p class="section-kicker">Website security audit</p><h1>${escapeHtml(report.target.host)}</h1><div class="report-meta"><span>${unscannable ? "Not graded" : `Score ${report.score.total}/${report.score.max}`}</span><span>Scanned ${escapeHtml(formatDate(createdAt || Date.parse(report.scannedAt) / 1000))}</span><span>${Math.round(report.durationMs / 100) / 10}s</span></div></div>
-      ${
-        unscannable
-          ? `<div class="report-grade report-grade-none"><strong>&mdash;</strong><span>No grade</span></div>`
-          : `<div class="report-grade"><strong>${escapeHtml(report.score.grade)}</strong><span>${report.score.total} / ${report.score.max}</span></div>`
-      }
+    <div class="error-panel">
+      <p class="section-kicker">Scan failed</p>
+      <h1>${escapeHtml(report.target.host)}</h1>
+      <p class="section-lead">${escapeHtml(reason.headline)}</p>
+      <p>${escapeHtml(reason.body)}</p>
+      <div class="unscannable-evidence">
+        <div class="evidence-row"><span>Requested</span><span>${escapeHtml(report.target.url)}</span></div>
+        <div class="evidence-row"><span>Answered with</span><span>${escapeHtml(report.meta.httpStatus ?? "no response")}</span></div>
+        <div class="evidence-row"><span>Attempted</span><span>${escapeHtml(formatDate(createdAt || Date.parse(report.scannedAt) / 1000))}</span></div>
+      </div>
+      <p class="locked">There is no grade and no findings for this website, because Radar never received a page to grade.</p>
+      <a class="button" href="/#scan">Scan a different website</a>
     </div>
-    ${unscannable ? `<div class="notice notice-danger"><strong>${escapeHtml(reason.headline)}</strong><br>${escapeHtml(reason.body)}</div>` : ""}
-    <div class="notice">${permanent || !expiresAt ? "This audit link is permanent." : `This audit link expires ${escapeHtml(formatDate(expiresAt))}. ${report.limits.plan === "guest" ? "Create a free account for a 48-hour link." : ""}`}</div>
+  </div></section>`;
+  bindLinks();
+}
+
+function renderReport(payload) {
+  const { report, createdAt } = payload;
+  document.title = `RADAR | ${report.target.host} security audit`;
+
+  // Branch on `outcome`, never on the score: an unscannable report still carries
+  // one, and it describes a bot wall.
+  if (report.outcome === "unscannable") {
+    document.title = `RADAR | ${report.target.host} could not be scanned`;
+    renderUnscannable(report, createdAt);
+    return;
+  }
+
+  const notes = report.meta?.notes || [];
+  const scanned = scannedAtParts(createdAt || Date.parse(report.scannedAt) / 1000);
+  main.innerHTML = `<section class="page-shell"><div class="container">
+    ${/* The card is the thing people take away and post. Putting it under the
+          findings meant it was only ever found by whoever scrolled the whole
+          report, which is the smallest and least enthusiastic slice of the
+          people who would have shared it — and giving it its own panel below
+          the headline made it read as a separate offer rather than as the
+          result itself. One box: the grade, and the object that carries it. */ ""}
+    <div class="report-headline">
+      ${/* No kicker. The website's name is the heading, and "Website security
+            audit" was a label for a page that says so everywhere else. The score
+            leaves this line too — it was set twice within 200px of itself, and
+            the grade block is the one that carries it. */ ""}
+      <div class="report-hero">
+        <div class="report-target"><h1>${escapeHtml(report.target.host)}</h1><div class="report-meta"><span>Scanned ${escapeHtml(scanned.date)}</span><span>${escapeHtml(scanned.time)}</span><span>${Math.round(report.durationMs / 100) / 10}s</span></div></div>
+        <div class="report-grade"><strong>${escapeHtml(report.score.grade)}</strong><span>${report.score.total} / ${report.score.max}</span></div>
+      </div>
+      ${shareBlock()}
+      ${expiryNotice(payload)}
+    </div>
     ${notes.map((note) => `<div class="notice notice-danger">${escapeHtml(note)}</div>`).join("")}
-    ${
-      unscannable
-        ? ""
-        : `<div class="report-summary">
-      <div class="summary-stat"><strong>${report.summary.passed}</strong><span>Passed</span></div>
-      <div class="summary-stat"><strong>${report.summary.warnings}</strong><span>Warnings</span></div>
-      <div class="summary-stat"><strong>${report.summary.failed}</strong><span>Failed</span></div>
-      <div class="summary-stat"><strong>${report.summary.informational}</strong><span>Informational</span></div>
-    </div>`
-    }
-    <div class="filters" aria-label="Finding filters">
-      <button class="filter" type="button" data-category="all" aria-pressed="true">All findings</button>
-      ${categories.map((category) => `<button class="filter" type="button" data-category="${escapeHtml(category)}" aria-pressed="false">${escapeHtml(categoryNames[category] || category)}</button>`).join("")}
+    ${/* The tally that was here is on the score card a few hundred pixels up,
+          and the count below is the same information as a heading. The category
+          filters go with it: eight pills to hide rows from a list of thirteen
+          cost more attention than reading the thirteen. Each row carries its
+          category instead. */ ""}
+    <div class="checks-head">
+      <h2>Checks <span class="checks-count">${report.findings.length}</span></h2>
+      <button class="checks-toggle" type="button" id="expand-all" aria-expanded="false">Expand all ${ICONS.chevron}</button>
     </div>
     <div class="findings">
-      ${report.findings.map((finding, index) => renderFinding(finding, index, report.limits)).join("")}
+      ${report.findings.map((finding) => renderFinding(finding, report.limits)).join("")}
     </div>
     ${report.limits.evidenceWithheld ? `<div class="notice">${report.limits.evidenceWithheld} evidence details are hidden on this plan. <a href="/plus" data-link>See Plus early access.</a></div>` : ""}
-    <section class="section"><p class="section-kicker">Technology and metadata</p><div class="card-grid">
+    <section class="report-tech"><p class="section-kicker">Technology and metadata</p><div class="card-grid">
       <article class="card"><h3>Technology</h3><p>Server: ${escapeHtml(report.technology.server || "Not detected")}<br>CDN: ${escapeHtml(report.technology.cdn || "Not detected")}<br>Frameworks: ${escapeHtml(report.technology.frameworks?.join(", ") || "Not detected")}</p></article>
       <article class="card"><h3>Response</h3><p>HTTP status: ${escapeHtml(report.meta.httpStatus ?? "Unknown")}<br>Final URL: ${escapeHtml(report.target.finalUrl || report.target.url)}</p></article>
       <article class="card"><h3>Engine</h3><p>Version: ${escapeHtml(report.engineVersion)}<br>Audit ID: ${escapeHtml(report.id)}</p></article>
     </div></section>
-    ${unscannable ? "" : shareBlock()}
+    ${reportExtras(badgeBlock(report), wallBlock(report, payload))}
   </div></section>`;
   bindLinks();
-  bindFilters();
-  // No card and no share buttons for an ungraded report. The card carries only a
-  // score and a grade, so a warning on the page would be stripped off the moment
-  // the image travelled — which is exactly how a wrong F ends up on Twitter.
-  if (!unscannable) bindShareBlock(payload);
+  bindChecksToggle();
+  bindExpiryControl(payload);
+  // Unconditional now: an ungraded report never reaches this function at all, it
+  // returns through renderUnscannable above. The card carries only a score and a
+  // grade, so it must never be rendered for a scan that produced neither — that
+  // is how a wrong F ends up on Twitter with no context attached.
+  bindShareBlock(payload);
+  bindBadgeBlock(report);
+  bindWallBlock(report, payload);
 
   // Only counted when a prompt was genuinely rendered. An "upgrade prompt shown"
   // number that includes pages with no prompt on them makes the click-through
@@ -1208,27 +1567,58 @@ function renderReport(payload) {
   }
 }
 
-function renderFinding(finding, index, limits) {
+function renderFinding(finding, limits) {
   const evidence = finding.evidence?.length
     ? `<div class="finding-evidence">${finding.evidence.map((item) => `<div class="evidence-row"><span>${escapeHtml(item.label)}</span><span>${escapeHtml(item.value)}${item.truncated ? "…" : ""}</span></div>`).join("")}</div>`
     : `<p class="locked">Detailed evidence is not available for this finding on the current plan.</p>`;
   const remediation = finding.remediation
     ? `<h3>How to fix it</h3><p>${escapeHtml(finding.remediation)}</p>`
     : limits.remediationGuidance === false ? `<div class="locked">Remediation guidance is available on Plus.</div>` : "";
-  return `<details class="finding" data-category="${escapeHtml(finding.category)}" ${index === 0 ? "open" : ""}>
-    <summary><span class="index">${String(index + 1).padStart(2, "0")}</span><span><h2>${escapeHtml(finding.title)}</h2><small>${escapeHtml(categoryNames[finding.category] || finding.category)} · ${escapeHtml(finding.severity)}</small></span><span class="status status-${finding.status === "pass" ? "pass" : finding.status === "warn" ? "warn" : finding.status === "fail" ? "fail" : "pass"}">${escapeHtml(finding.status.toUpperCase())}</span></summary>
-    <div class="finding-content"><p>${escapeHtml(finding.description)}</p>${evidence}${remediation}</div>
+  const key = statusKey(finding.status);
+  const code = categoryCodes[finding.category];
+  const label = code ? `${code}: ${finding.title}` : finding.title;
+  /* All closed. Opening the first one made the list start mid-thought, and the
+     row it expanded was whichever check happened to sort first, not the one
+     that mattered. "Expand all" is there for anyone who wants the lot. */
+  return `<details class="finding" data-category="${escapeHtml(finding.category)}">
+    <summary>
+      <span class="finding-icon status-${key}">${STATUS_ICONS[key]}</span>
+      <span class="finding-title">${escapeHtml(label)}</span>
+      <span class="status status-${key}">${escapeHtml(statusWords[key])}</span>
+      <span class="finding-chevron">${ICONS.chevron}</span>
+    </summary>
+    <div class="finding-content"><p class="finding-severity">${escapeHtml(categoryNames[finding.category] || finding.category)} · ${escapeHtml(finding.severity)}</p><p>${escapeHtml(finding.description)}</p>${evidence}${remediation}</div>
   </details>`;
 }
 
-function bindFilters() {
-  document.querySelectorAll(".filter").forEach((button) => {
-    button.addEventListener("click", () => {
-      const category = button.dataset.category;
-      document.querySelectorAll(".filter").forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
-      document.querySelectorAll(".finding").forEach((finding) => { finding.hidden = category !== "all" && finding.dataset.category !== category; });
-    });
+/*
+ * One control for the whole list. It reports what it will do next, not what it
+ * just did — and it re-reads the rows on every click, so opening a couple by
+ * hand and then pressing it does something predictable.
+ */
+function bindChecksToggle() {
+  const toggle = document.querySelector("#expand-all");
+  if (!toggle) return;
+
+  toggle.addEventListener("click", () => {
+    const rows = [...document.querySelectorAll(".finding")];
+    const expand = rows.some((row) => !row.open);
+    rows.forEach((row) => { row.open = expand; });
+    toggle.setAttribute("aria-expanded", String(expand));
+    toggle.innerHTML = `${expand ? "Collapse all" : "Expand all"} ${ICONS.chevron}`;
   });
+}
+
+/*
+ * The badge and the Wall of Fame offer sit on one line. Both are optional — the
+ * badge needs a B or better, the wall needs an A and an owner — so this takes
+ * whatever survives and lays out one column or two. Nothing renders when
+ * neither qualifies, rather than an empty rule across the page.
+ */
+function reportExtras(...blocks) {
+  const present = blocks.filter(Boolean);
+  if (!present.length) return "";
+  return `<div class="report-extras" data-count="${present.length}">${present.join("")}</div>`;
 }
 
 async function accountPage() {
@@ -1238,7 +1628,7 @@ async function accountPage() {
     await initClerk().catch((error) => console.warn("Radar sign-in is unavailable.", error));
     const account = await api("/api/me");
     if (!account.authenticated) {
-      main.innerHTML = `<section class="page-shell"><div class="container"><div class="empty-panel"><p class="section-kicker">Radar account</p><h1>Keep your scans and save the sites you ship.</h1><p>Scanning works without an account. An account keeps the history, raises the daily limit to 10, and makes audit links last 48 hours.</p><div class="turnstile-slot turnstile-slot-visible" id="auth-turnstile"></div><button class="button" id="clerk-sign-in" type="button">Sign in or create an account</button><p class="form-message" id="auth-message" aria-live="polite"></p></div></div></section>`;
+      main.innerHTML = `<section class="page-shell"><div class="container"><div class="empty-panel"><p class="section-kicker">Radar account</p><h1>Keep your scans and save the sites you ship.</h1><p>Scanning works without an account. Audit links are permanent either way. An account keeps the history, raises the daily limit to 10, and lets you save the sites you ship.</p><div class="turnstile-slot turnstile-slot-visible" id="auth-turnstile"></div><button class="button" id="clerk-sign-in" type="button">Sign in or create an account</button><p class="form-message" id="auth-message" aria-live="polite"></p></div></div></section>`;
       bindClerkButton();
       return;
     }
@@ -1298,7 +1688,7 @@ function bindClerkButton() {
         setMessage("Checking your browser.", "success");
         turnstileToken = await awaitTurnstileToken(turnstile);
         if (turnstileToken === false) {
-          setMessage(TURNSTILE_TIMEOUT_MESSAGE);
+          setMessage(turnstileFailureMessage(turnstile));
           return;
         }
       }
@@ -1338,7 +1728,7 @@ function bindClerkButton() {
 async function plusPage() {
   document.title = "Plus early access — Radar";
   main.innerHTML = `<section class="page-shell"><div class="container"><div class="reservation-layout">
-    <div><p class="section-kicker">Plus early access</p><h1 class="section-title">Go deeper on websites you own.</h1><p class="section-lead">Reserve a place for advanced discovery, remediation guidance, scheduled scans, alerts, and permanent audits.</p><div class="seat-count" id="seat-count"><strong>—</strong><span>Checking current availability…</span></div></div>
+    <div><p class="section-kicker">Plus early access</p><h1 class="section-title">Go deeper on websites you own.</h1><p class="section-lead">Reserve a place for advanced discovery, remediation guidance, scheduled scans, alerts, and exports.</p><div class="seat-count" id="seat-count"><strong>—</strong><span>Checking current availability…</span></div></div>
     <form class="form-card" id="plus-form" novalidate>
       <div class="form-grid">
         <div class="field"><label for="plus-email">Email</label><input id="plus-email" name="email" type="email" autocomplete="email" required /></div>
@@ -1385,7 +1775,7 @@ async function reservePlus(event) {
     turnstileToken = await awaitTurnstileToken(turnstile);
     if (turnstileToken === false) {
       message.dataset.kind = "error";
-      message.textContent = TURNSTILE_TIMEOUT_MESSAGE;
+      message.textContent = turnstileFailureMessage(turnstile);
       button.disabled = false;
       return;
     }
@@ -1658,6 +2048,219 @@ function renderStats(stats) {
   bindScanForm("stats-scan", true);
 }
 
+// --- Wall of Fame ----------------------------------------------------------
+
+/**
+ * Grades the wall lists. Must match `WALL_GRADES` in `backend/src/data/wall.ts`.
+ *
+ * Higher than the badge floor, which goes down to B. A leaderboard everyone
+ * qualifies for is a directory.
+ */
+const WALL_GRADES = new Set(["S+", "S", "A"]);
+
+async function wallPage() {
+  document.title = "Wall of Fame — Radar";
+  main.innerHTML = `<section class="page-shell"><div class="container"><div class="loading-panel"><strong>LOADING WALL</strong><p>Reading the sites that opted in.</p><div class="progress-track" aria-hidden="true"><span></span></div></div></div></section>`;
+
+  let payload;
+  try {
+    payload = await api("/api/wall");
+  } catch (error) {
+    main.innerHTML = `<section class="page-shell"><div class="container"><div class="error-panel"><p class="section-kicker">Wall of Fame</p><h1>${escapeHtml(error.message)}</h1><button class="button button-quiet" type="button" id="retry-wall">Try again</button></div></div></section>`;
+    document.querySelector("#retry-wall")?.addEventListener("click", wallPage);
+    return;
+  }
+
+  const entries = payload.entries || [];
+
+  main.innerHTML = `<section class="page-shell"><div class="container">
+    <div class="page-header"><div>
+      <p class="section-kicker">Wall of Fame</p>
+      <h1 class="section-title">Sites that got it right.</h1>
+      <p class="section-lead">Every site here scored ${[...WALL_GRADES].join(", ")} and asked to be listed. Grades are read live from each site's most recent scan, so a site that slips below ${[...WALL_GRADES].pop()} drops off this page on its own.</p>
+    </div></div>
+    ${
+      entries.length === 0
+        ? `<div class="empty-panel"><h2>Nobody is on the wall yet.</h2><p>Scan a site you own. If it grades A or better, you will be offered a place.</p><a class="button" href="/#scan" data-link>Run a scan</a></div>`
+        : `<div class="wall-grid">${entries.map(wallCard).join("")}</div>`
+    }
+    <div class="wall-cta">
+      <h2>Think your site belongs here?</h2>
+      <p>Scan it. The offer appears on the report when the grade qualifies.</p>
+      <a class="button" href="/#scan" data-link>Scan your site</a>
+    </div>
+  </div></section>`;
+  bindLinks();
+}
+
+function wallCard(entry) {
+  return `<article class="wall-card">
+    <span class="wall-grade wall-grade-${escapeHtml(entry.grade.replace("+", "plus").toLowerCase())}">${escapeHtml(entry.grade)}</span>
+    <h2>${escapeHtml(entry.host)}</h2>
+    <p>${escapeHtml(entry.score)} / 100 · scanned ${escapeHtml(formatDate(entry.scannedAt))}</p>
+    <a href="/scan/${encodeURIComponent(entry.scanId)}" data-link>Read the audit</a>
+  </article>`;
+}
+
+/**
+ * The opt-in, offered on a report the viewer owns whose grade qualifies.
+ *
+ * Rendered as a question rather than a switch because the answer publishes a
+ * domain name on a page Radar controls. That is a decision someone should make
+ * once, deliberately, with the consequence written next to the button — not
+ * something they discover they agreed to.
+ */
+function wallBlock(report, payload) {
+  if (!payload.isOwner || !WALL_GRADES.has(report.score.grade)) return "";
+  return `<section class="report-extra wall-optin" aria-labelledby="wall-optin-title" data-host="${escapeHtml(report.target.host)}">
+    <p class="section-kicker">Wall of Fame</p>
+    <h2 id="wall-optin-title">Grade ${escapeHtml(report.score.grade)} — add this to our Wall of Fame?</h2>
+    <p class="section-lead">This publishes <strong>${escapeHtml(report.target.host)}</strong> and its grade on <a href="/wall-of-fame" data-link>a public page</a>, with a link to this audit. The grade shown is always read from the latest scan, so it stays accurate. You can remove it at any time.</p>
+    <div class="share-actions">
+      <button class="button" type="button" id="wall-join">Add to the Wall of Fame</button>
+      <button class="button button-quiet" type="button" id="wall-leave" hidden>Remove from the wall</button>
+    </div>
+    <p class="form-message" id="wall-message" aria-live="polite"></p>
+  </section>`;
+}
+
+function bindWallBlock(report, payload) {
+  const join = document.querySelector("#wall-join");
+  const leave = document.querySelector("#wall-leave");
+  const message = document.querySelector("#wall-message");
+  if (!join || !leave || !message) return;
+
+  const show = (listed) => {
+    join.hidden = listed;
+    leave.hidden = !listed;
+  };
+
+  join.addEventListener("click", async () => {
+    join.disabled = true;
+    message.dataset.kind = "success";
+    message.textContent = "Adding…";
+    try {
+      await api("/api/wall", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ scanId: report.id }),
+      });
+      message.textContent = "Listed. Thank you — it is on the wall now.";
+      show(true);
+    } catch (error) {
+      message.dataset.kind = "error";
+      message.textContent = error.code === "unauthorized"
+        ? "Sign in first — a listing is attached to an account so it can be removed later."
+        : error.message;
+    } finally {
+      join.disabled = false;
+    }
+  });
+
+  leave.addEventListener("click", async () => {
+    leave.disabled = true;
+    message.dataset.kind = "success";
+    message.textContent = "Removing…";
+    try {
+      await api(`/api/wall/${encodeURIComponent(report.target.host)}`, { method: "DELETE" });
+      message.textContent = "Removed. It is no longer listed.";
+      show(false);
+    } catch (error) {
+      message.dataset.kind = "error";
+      message.textContent = error.message;
+    } finally {
+      leave.disabled = false;
+    }
+  });
+}
+
+// --- Comparison pages ------------------------------------------------------
+
+/**
+ * A /vs/<slug> page, rendered entirely from `content/vs.json`.
+ *
+ * Every visible string carries a `data-cms` path, so the whole page is editable
+ * in the CMS without touching this file. Nothing here supplies copy or a
+ * fallback for missing copy — an empty field renders empty, which makes an
+ * unfinished page obvious to whoever is writing it rather than hiding behind
+ * placeholder text that could ship by accident.
+ */
+function vsPage(slug) {
+  const shared = vsContent?.shared ?? {};
+  const page = vsContent?.pages?.[slug];
+
+  if (!page) {
+    notFoundPage();
+    return;
+  }
+
+  const path = `vs.json#pages.${slug}`;
+  document.title = page.metaTitle || `Radar vs ${page.competitorName || slug}`;
+  const description = document.querySelector('meta[name="description"]');
+  if (description && page.metaDescription) description.setAttribute("content", page.metaDescription);
+
+  const paragraphs = (items, cmsPath) =>
+    (items ?? []).map((text, index) => `<p data-cms="${cmsPath}.${index}">${escapeHtml(text)}</p>`).join("");
+
+  main.innerHTML = `<section class="page-shell"><div class="container vs-page">
+    <div class="page-header"><div>
+      <p class="section-kicker" data-cms="vs.json#shared.kicker">${escapeHtml(shared.kicker)}</p>
+      <h1 class="section-title" data-cms="${path}.title">${escapeHtml(page.title)}</h1>
+      <p class="section-lead" data-cms="${path}.lead">${escapeHtml(page.lead)}</p>
+    </div></div>
+
+    <div class="vs-prose">${paragraphs(page.intro, `${path}.intro`)}</div>
+
+    ${
+      (page.table?.rows ?? []).length === 0
+        ? ""
+        : `<div class="vs-table-wrap"><table class="vs-table">
+      <thead><tr>
+        <th scope="col" data-cms="vs.json#shared.tableFeatureHeading">${escapeHtml(shared.tableFeatureHeading)}</th>
+        <th scope="col" data-cms="vs.json#shared.radarLabel">${escapeHtml(shared.radarLabel)}</th>
+        <th scope="col" data-cms="${path}.table.competitorLabel">${escapeHtml(page.table.competitorLabel)}</th>
+      </tr></thead>
+      <tbody>${page.table.rows.map((row, index) => `<tr>
+        <th scope="row" data-cms="${path}.table.rows.${index}.feature">${escapeHtml(row.feature)}</th>
+        <td data-cms="${path}.table.rows.${index}.radar">${escapeHtml(row.radar)}</td>
+        <td data-cms="${path}.table.rows.${index}.competitor">${escapeHtml(row.competitor)}</td>
+      </tr>`).join("")}</tbody>
+    </table></div>`
+    }
+
+    ${(page.sections ?? []).map((section, index) => `<section class="vs-section">
+      <h2 data-cms="${path}.sections.${index}.heading">${escapeHtml(section.heading)}</h2>
+      <div class="vs-prose">${paragraphs(section.body, `${path}.sections.${index}.body`)}</div>
+    </section>`).join("")}
+
+    ${
+      (page.honesty ?? []).length === 0
+        ? ""
+        : `<section class="vs-section vs-honesty">
+      <h2 data-cms="vs.json#shared.honestyHeading">${escapeHtml(shared.honestyHeading)}</h2>
+      <div class="vs-prose">${paragraphs(page.honesty, `${path}.honesty`)}</div>
+      ${page.competitorUrl ? `<a class="button button-quiet" href="${escapeHtml(page.competitorUrl)}" rel="noopener noreferrer" target="_blank"><span data-cms="${path}.competitorName">${escapeHtml(page.competitorName)}</span> <span aria-hidden="true">↗</span></a>` : ""}
+    </section>`
+    }
+
+    ${
+      (page.faq ?? []).length === 0
+        ? ""
+        : `<section class="vs-section"><div class="faq">${page.faq.map((item, index) => `<details class="finding">
+      <summary><span><h2 data-cms="${path}.faq.${index}.question">${escapeHtml(item.question)}</h2></span></summary>
+      <div class="finding-content"><p data-cms="${path}.faq.${index}.answer">${escapeHtml(item.answer)}</p></div>
+    </details>`).join("")}</div></section>`
+    }
+
+    <div class="wall-cta">
+      <h2 data-cms="vs.json#shared.ctaHeading">${escapeHtml(shared.ctaHeading)}</h2>
+      <p data-cms="vs.json#shared.ctaBody">${escapeHtml(shared.ctaBody)}</p>
+      <a class="button" href="/#scan" data-link data-cms="vs.json#shared.ctaButton">${escapeHtml(shared.ctaButton)}</a>
+    </div>
+  </div></section>`;
+  bindLinks();
+}
+
 function notFoundPage() {
   document.title = "Page not found — Radar";
   main.innerHTML = `<section class="page-shell"><div class="container"><div class="error-panel"><p class="section-kicker">404</p><h1>This page is not on Radar.</h1><p>Return home or run a website scan.</p><a class="button" href="/" data-link>Go home</a></div></div></section>`;
@@ -1696,6 +2299,8 @@ async function renderRoute() {
   else if (route.name === "plus") await plusPage();
   else if (route.name === "stats") await statsPage();
   else if (route.name === "admin") await adminPage();
+  else if (route.name === "wall-of-fame") await wallPage();
+  else if (route.name === "vs") vsPage(route.slug);
   else notFoundPage();
 }
 
