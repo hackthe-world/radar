@@ -11,8 +11,9 @@ Live at [radar.hackthe.world](https://radar.hackthe.world).
 
 18 checks across transport security, HTTP headers, Content Security Policy,
 cookies, CORS, page content and information disclosure. 12 of them are scored,
-totalling 100 points, plus a 5-point bonus for a valid `Permissions-Policy` —
-so 105 is the maximum and only a site that clears everything reaches S+.
+totalling 100 points, plus a 5-point bonus for a valid `Permissions-Policy`.
+Radar always scores **out of 100** — the bonus sits above the denominator, so a
+fully hardened site scores 105/100 and only a site that breaks 100 reaches S+.
 
 | Grade | Score |
 |---|---|

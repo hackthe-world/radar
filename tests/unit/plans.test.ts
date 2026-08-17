@@ -9,7 +9,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { capabilitiesFor, PLANS } from '../../backend/src/plans.js';
-import { expiryFor } from '../../backend/src/data/scans.js';
+import { MAX_EXPIRY_HOURS, MIN_EXPIRY_HOURS } from '../../backend/src/data/scans.js';
+import { requireNullableInt } from '../../backend/src/lib/validate.js';
 import { runChecks } from '../../backend/src/scanner/index.js';
 import { redactForPlan } from '../../backend/src/scanner/redact.js';
 import { scoreFindings, summarise } from '../../backend/src/scanner/scoring.js';
@@ -42,10 +43,11 @@ describe('plan capabilities', () => {
     expect(capabilitiesFor('plus').scansPerDay).toBe(25);
   });
 
-  it('matches the published report link lifetimes', () => {
-    expect(capabilitiesFor('guest').reportTtlHours).toBe(24);
-    expect(capabilitiesFor('free').reportTtlHours).toBe(48);
-    expect(capabilitiesFor('plus').reportTtlHours).toBeNull();
+  it('offers expiring links to paid plans only', () => {
+    expect(capabilitiesFor('guest').temporaryLinks).toBe(false);
+    expect(capabilitiesFor('free').temporaryLinks).toBe(false);
+    expect(capabilitiesFor('plus').temporaryLinks).toBe(true);
+    expect(capabilitiesFor('team').temporaryLinks).toBe(true);
   });
 
   it('matches the published saved-site limits', () => {
@@ -73,19 +75,26 @@ describe('plan capabilities', () => {
 });
 
 describe('report expiry', () => {
-  const now = 1_800_000_000;
+  const field = 'expiresInHours';
+  const bounds = { min: MIN_EXPIRY_HOURS, max: MAX_EXPIRY_HOURS };
 
-  it('expires guest links after 24 hours', () => {
-    expect(expiryFor('guest', now)).toBe(now + 24 * 3600);
+  it('reads null as "make it permanent" rather than as a missing field', () => {
+    // The whole undo path depends on this distinction. If `null` were treated
+    // as absent, a paid user could set a countdown and never cancel it.
+    expect(requireNullableInt({ [field]: null }, field, bounds)).toBeNull();
+    expect(() => requireNullableInt({}, field, bounds)).toThrow();
   });
 
-  it('expires free links after 48 hours', () => {
-    expect(expiryFor('free', now)).toBe(now + 48 * 3600);
+  it('accepts whole hours inside the published bounds', () => {
+    expect(requireNullableInt({ [field]: MIN_EXPIRY_HOURS }, field, bounds)).toBe(1);
+    expect(requireNullableInt({ [field]: 24 }, field, bounds)).toBe(24);
+    expect(requireNullableInt({ [field]: MAX_EXPIRY_HOURS }, field, bounds)).toBe(8760);
   });
 
-  it('never expires Plus links', () => {
-    expect(expiryFor('plus', now)).toBeNull();
-    expect(expiryFor('team', now)).toBeNull();
+  it('refuses values that would produce a link already dead on arrival', () => {
+    for (const bad of [0, -1, MAX_EXPIRY_HOURS + 1, 1.5, '24', true, NaN]) {
+      expect(() => requireNullableInt({ [field]: bad }, field, bounds), String(bad)).toThrow();
+    }
   });
 });
 

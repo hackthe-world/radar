@@ -117,7 +117,7 @@ audit-log concept exists anywhere.
 | FAQ | Shipped |
 | Final scan CTA | Shipped |
 | `/scan/:id` — domain, score, grade, summary, filters, findings, evidence, technology, metadata, expiry | Shipped |
-| Guest 24h / Free 48h / Plus permanent link expiry | Shipped |
+| Permanent links on every plan; Plus/Team may set an expiry per report | Shipped |
 | Account: plan, scans remaining, recent scans, saved websites, upgrade, sign out | Shipped |
 | Plus reservation: email, domain, intended use, customer type, most-wanted feature | Shipped |
 | 25-seat onboarding limit | Shipped — real count from `/api/plus/status` |

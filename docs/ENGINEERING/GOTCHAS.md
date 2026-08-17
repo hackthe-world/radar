@@ -22,6 +22,98 @@ nobody has stepped on yet).
 
 ---
 
+## [2026-08-09] critical: a hand deploy fused production into staging and took the site down for three days
+
+`radar.hackthe.world` stopped serving on **2026-08-06** and was still down when
+it was noticed on **2026-08-09**. Nothing alerted. The last real production scan
+landed at 2026-08-06T20:04:48Z; the bad deploys ran between 20:44 and 21:15Z the
+same day; five scans went into `radar-db-staging` before the hostname went dark
+at ~21:00Z, and after that there was no traffic at all to notice.
+
+Three days of silence is the finding. A deploy pipeline that can put a Worker
+into a state where the site answers nothing, and nobody learns about it until
+somebody happens to open the page, is not a deploy pipeline — see the canary
+note at the end of this entry.
+
+The cause was not DNS.
+
+A hand deploy landed **staging's environment under production's name**. The
+`hacktheworld-radar` Worker came back with `ENVIRONMENT=staging`,
+`PUBLIC_BASE_URL` pointing at staging, its `DB` binding swapped to
+`radar-db-staging`, its `SELF` service binding pointing at the *staging*
+Worker, and `staging.radar.hackthe.world` attached to it as a custom domain.
+`radar.hackthe.world` was left with no custom domain at all, which is why the
+site went dark — and the only reason real users did not spend the afternoon
+writing scans into the staging database. `radar-db` (98 scans) was never
+touched; five scans landed in `radar-db-staging` instead.
+
+**Three things hid it.**
+
+`keep_vars = true` preserved the production-only vars, so `CLERK_PUBLISHABLE_KEY`
+and `TURNSTILE_SITE_KEY` were still sitting there and the Worker looked
+correctly configured at a glance. The wildcard `A *.hackthe.world` in the zone
+looks like it should cover the hostname, but RFC 4592 says a wildcard does not
+apply to a name that already exists as a node — and `radar.hackthe.world` has MX
+and TXT records from the mail setup, so it resolves to NODATA for A/AAAA. The
+comment in `wrangler.toml` claiming "the zone already has a proxied
+`*.hackthe.world` record, so this route attaches without creating DNS" was
+therefore wrong for this hostname specifically, and had been wrong the whole
+time. And `wrangler deploy` with several environments defined warns that no
+target was named and then deploys the top level regardless — a warning nobody
+reads at the bottom of a successful deploy.
+
+**Fixed by** removing the `[env.beta]` block entirely (`beta` naming both a
+branch and an environment is how the wires got crossed), routing every hand
+deploy through `npm run deploy:production` / `npm run deploy:staging` which
+refuse to run from the wrong branch, and passing `--env=` explicitly for
+production so the empty environment is stated rather than implied.
+
+**If it happens again:** the tell is `env.SELF` or `env.DB` on one Worker
+naming the other. Check with
+`GET /accounts/{id}/workers/scripts/{name}/settings` — not the dashboard
+overview, which does not show binding targets. A reattached custom domain in
+front of a Worker that is still misconfigured answers **522 or 530**, not a
+Radar page: the request reaches the edge, finds no Worker actually bound, and
+falls through to an origin that does not exist.
+
+**Still open:** nothing watches production. The three-day gap was not a slow
+diagnosis, it was an absent signal. One scheduled request to
+`https://radar.hackthe.world/api/health` that alerts on a non-200 would have
+turned this into a twenty-minute incident.
+
+## [2026-08-06] medium: every Turnstile failure blamed the visitor's browser
+**Cause:** `mountTurnstile`'s `error-callback` took no argument and threw
+Cloudflare's error code away. Every failure then fell through the same path —
+no token, nine seconds of polling in `awaitTurnstileToken`, one hardcoded
+message telling the visitor an extension or network filter was probably at
+fault. A site key whose allowed-domains list is missing the hostname (`110200`)
+is **our** misconfiguration and fails instantly; it produced the identical wait
+and the identical accusation, so the one class of failure we could actually fix
+was indistinguishable from the class we cannot.
+**Fix:** keep the code. `classifyTurnstileError` sorts codes into `config`
+(ours), `clock`, `browser` and `environment` (theirs); `turnstileFailureMessage`
+says which, and always prints the code. Config-class errors are fatal, so
+`awaitTurnstileToken` stops polling instead of burning the full timeout on a
+verdict that is already decided.
+**Note:** when no code arrives at all the old copy still stands — that case is
+genuinely ambiguous and a guess would be worse than admitting it.
+
+## [2026-08-06] note: Cloudflare injects an inline script that Radar's own CSP blocks
+**Cause:** with JavaScript Detections (or Bot Fight Mode) enabled on the zone,
+Cloudflare rewrites the HTML **after** the Worker has run and appends an inline
+`window.__CF$cv$params` bootstrap for `/cdn-cgi/challenge-platform/`. Radar's
+`script-src` carries no `'unsafe-inline'` and no nonce, so the browser refuses
+it and logs a CSP violation on every page load of a website whose entire
+product is grading other people's CSPs.
+**Fix:** not a code fix — the tag is injected past the Worker, so nothing in
+this repo can nonce it, and `'unsafe-inline'` would cost Radar points on its own
+scan. Turn the injection off: Cloudflare dashboard → Security → Bots →
+**JavaScript Detections** off (and Bot Fight Mode, if on). It is redundant here
+anyway; Radar runs Turnstile on the surfaces that need a bot check.
+**Note:** this does **not** break Turnstile. The widget runs in an iframe from
+`challenges.cloudflare.com` under that document's own CSP, not the parent's.
+It was ruled out as the cause of the 2026-08-06 verification failures above.
+
 ## [2026-08-05] high: Radar graded a bot wall 44/105 and said nothing
 **Cause:** `www.amazon.com` answers Radar with **HTTP 202 and an empty body** —
 CloudFront bot mitigation. The fetch *succeeded*, so the `https.reachable` guard
