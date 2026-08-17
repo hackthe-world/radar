@@ -1,13 +1,24 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import homeContent from "../../../content/home.json";
+import vsContent from "../../../content/vs.json";
 
 /*
  * Escaped so the payload can never close its own tag, and so a strict CSP has
  * nothing to object to. `<` is the only character that matters here — a
  * literal `</script>` inside the JSON would end the block early.
  */
-const serialisedContent = JSON.stringify(homeContent).replace(/</g, "\\u003c");
+const serialise = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c");
+const serialisedContent = serialise(homeContent);
+
+/*
+ * Comparison-page copy, in its own block rather than merged into the home
+ * payload. One document serves every route, so this ships to visitors who will
+ * never open a /vs page — keeping it separate means the cost is visible in the
+ * diff when it grows, and the CMS path (`vs.json#…`) matches the file a person
+ * edits instead of being a subtree of an unrelated one.
+ */
+const serialisedVsContent = serialise(vsContent);
 ---
 
 <BaseLayout>
@@ -20,5 +31,6 @@ const serialisedContent = JSON.stringify(homeContent).replace(/</g, "\\u003c");
     'unsafe-inline' into the policy.
   -->
   <script id="radar-home-content" type="application/json" is:inline set:html={serialisedContent}></script>
+  <script id="radar-vs-content" type="application/json" is:inline set:html={serialisedVsContent}></script>
   <script is:inline type="module" src="/app.js"></script>
 </BaseLayout>

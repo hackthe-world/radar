@@ -127,14 +127,15 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 
 .button {
-  min-height: 52px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 0 26px;
+  gap: 8px;
+  padding: 0 18px;
   border: 1px solid var(--acid);
   border-radius: 8px;
+  font-size: .95rem;
   background: var(--acid);
   color: #090b09;
   text-decoration: none;
@@ -191,10 +192,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .hero .scan-form { grid-template-columns: 1fr; gap: calc(var(--u) * 1.267); }
 .hero .scan-form .button {
   width: min(calc(var(--u) * 20.93), 100%);
-  min-height: calc(var(--u) * 4.8);
+  min-height: 46px;
   justify-self: center;
   border-radius: calc(var(--u) * .55);
-  font-size: calc(var(--u) * 1.6);
+  font-size: 1rem;
 }
 .hero .form-message:empty { display: none; }
 
@@ -292,7 +293,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .turnstile-slot iframe { color-scheme: dark; }
 
 .proof-row { width: 100%; display: grid; grid-template-columns: 1.2fr .95fr 1fr; gap: calc(var(--u) * .667); margin-top: calc(var(--u) * 1.333); }
-.proof-pill { min-height: calc(var(--u) * 4.667); display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--u) * .933); padding: calc(var(--u) * .5); border: 1px solid #3a3431; border-radius: 999px; color: #d4d7d3; font-size: calc(var(--u) * 1.267); white-space: nowrap; }
+.proof-pill { min-height: 32px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; border: 1px solid #3a3431; border-radius: 999px; color: #d4d7d3; font-size: .875rem; white-space: nowrap; }
 .proof-icon { flex: none; width: calc(var(--u) * 1.867); height: calc(var(--u) * 1.867); background: var(--text); mask: no-repeat center / contain; -webkit-mask: no-repeat center / contain; }
 .proof-user { mask-image: url("/icons/user-round.svg"); -webkit-mask-image: url("/icons/user-round.svg"); }
 .proof-bolt { mask-image: url("/icons/zap.svg"); -webkit-mask-image: url("/icons/zap.svg"); }
@@ -317,10 +318,13 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .terminal-state { width: calc(var(--u) * 1.867); height: calc(var(--u) * 1.867); margin-top: 1px; background: var(--acid); mask: url("/icons/square-check-big.svg") no-repeat center / contain; -webkit-mask: url("/icons/square-check-big.svg") no-repeat center / contain; }
 .terminal-state-warn { background: var(--warn); mask-image: url("/icons/triangle-alert.svg"); -webkit-mask-image: url("/icons/triangle-alert.svg"); }
 .terminal-state-warn + span small em { color: var(--warn); }
-.status { min-width: 66px; padding: 6px 9px; border: 1px solid currentColor; border-radius: 5px; text-align: center; font-size: .72rem; font-weight: 900; letter-spacing: .08em; }
+/* A verdict about somebody's own website. Sentence case in a soft pill, not
+   900-weight capitals with letterspacing — "FAIL" shouted. */
+.status { padding: 5px 11px; border: 1px solid color-mix(in srgb, currentColor 34%, transparent); border-radius: 999px; background: color-mix(in srgb, currentColor 10%, transparent); text-align: center; font-size: .78rem; font-weight: 700; }
 .status-pass { color: var(--acid); }
 .status-warn { color: var(--warn); }
 .status-fail { color: var(--danger); }
+.status-info { color: var(--muted); }
 .terminal-score { display: flex; justify-content: space-between; gap: calc(var(--u) * 1.2); align-items: center; margin-top: calc(var(--u) * 1.067); padding-top: calc(var(--u) * 1.067); border-top: 1px solid #394039; color: #cbd0ca; }
 .grade { display: inline-grid; place-items: center; min-width: calc(var(--u) * 3.2); min-height: calc(var(--u) * 3.2); margin-left: calc(var(--u) * .667); border: 1px solid #475447; border-radius: calc(var(--u) * .4); color: var(--acid); font-size: calc(var(--u) * 1.867); font-weight: 900; }
 
@@ -388,16 +392,27 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .page-header p { max-width: 620px; margin: 14px 0 0; color: var(--muted); line-height: 1.6; }
 
 .loading-panel, .error-panel, .empty-panel { padding: 42px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); text-align: center; }
+/* These panels centre their text, so anything carrying a max-width has to centre
+   its box too — otherwise the line is centred inside a container that is itself
+   flush left, which reads as a single stray line in an otherwise centred panel. */
+.loading-panel .section-lead, .error-panel .section-lead, .empty-panel .section-lead { margin-inline: auto; }
 .loading-panel strong { color: var(--acid); font-family: var(--mono); }
 .progress-track { width: min(460px, 100%); height: 5px; margin: 24px auto 0; overflow: hidden; background: #1e251f; }
 .progress-track span { display: block; width: 45%; height: 100%; background: var(--acid); animation: progress 1.2s ease-in-out infinite alternate; }
 @keyframes progress { to { transform: translateX(122%); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
 
-.report-hero { display: grid; grid-template-columns: 1fr auto; gap: 28px; padding: 32px; border: 1px solid #546e0b; border-radius: var(--radius); background: var(--panel); }
+/* The headline and the card people post are one object, not two offers stacked
+   up the page. The panel owns the border; the parts inside own only padding,
+   separated by a rule so the seam reads as a division of one box. */
+.report-headline { border: 1px solid #546e0b; border-radius: var(--radius); background: var(--panel); }
+.report-hero { display: grid; grid-template-columns: 1fr auto; gap: 28px; padding: 32px; }
 .report-target { min-width: 0; }
-.report-target h1 { overflow-wrap: anywhere; margin: 8px 0 0; font-size: clamp(2rem, 5vw, 4rem); letter-spacing: -.05em; }
-.report-meta { display: flex; flex-wrap: wrap; gap: 9px 18px; margin-top: 18px; color: var(--muted); font: .85rem/1.4 var(--mono); }
+.report-target h1 { overflow-wrap: anywhere; margin: 0; font-size: clamp(2rem, 5vw, 3.4rem); letter-spacing: -.05em; }
+.report-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 9px; margin-top: 16px; color: var(--muted); font: .82rem/1.5 var(--mono); }
+/* Separators drawn between the segments rather than typed into them, so a
+   wrapped line never begins with a stray dot. */
+.report-meta span + span::before { content: "·"; margin-right: 9px; color: #4a544c; }
 .report-grade { display: grid; place-items: center; min-width: 170px; padding: 24px; border-left: 1px solid var(--line); }
 .report-grade strong { color: var(--acid); font: 900 4.5rem/1 var(--mono); }
 .report-grade span { margin-top: 8px; color: var(--muted); }
@@ -421,19 +436,29 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 .expiry-control select:disabled { opacity: .55; }
 
-.report-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 18px 0 34px; }
-.report-summary .summary-stat { background: var(--panel); }
+.checks-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 44px 0 16px; }
+.checks-head h2 { display: flex; align-items: center; gap: 11px; margin: 0; font-size: 1.5rem; letter-spacing: -.02em; }
+.checks-count { padding: 3px 10px; border-radius: 999px; background: #172018; color: var(--muted); font: 700 .8rem/1.5 var(--mono); }
+.checks-toggle { display: inline-flex; align-items: center; gap: 7px; padding: 6px 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .9rem; cursor: pointer; }
+.checks-toggle:hover { color: var(--text); }
+.checks-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
-.filter { min-height: 40px; padding: 0 15px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
+.filter { min-height: 36px; padding: 0 14px; font-size: .9rem; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
 .filter[aria-pressed="true"] { border-color: var(--acid); color: var(--acid); background: #0d1207; }
 
 .findings { display: grid; gap: 12px; }
 .finding { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
-.finding summary { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 16px; padding: 20px; cursor: pointer; list-style: none; }
+/* minmax(0, 1fr), not 1fr: a bare 1fr track refuses to shrink below the title's
+   min-content, so a long check name pushes the verdict pill off the row instead
+   of wrapping. */
+.finding summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 17px 20px; cursor: pointer; list-style: none; }
 .finding summary::-webkit-details-marker { display: none; }
-.finding summary h2 { margin: 0; font-size: 1rem; }
-.finding summary small { display: block; margin-top: 5px; color: var(--muted); }
-.finding-content { padding: 0 20px 22px 102px; }
+.finding-icon { display: inline-flex; }
+.finding-title { min-width: 0; overflow-wrap: anywhere; font-size: .98rem; }
+.finding-chevron { display: inline-flex; color: var(--muted); }
+.finding[open] .finding-chevron .icon { transform: rotate(180deg); }
+.finding-content { padding: 0 20px 22px 54px; }
+.finding-severity { margin: 0 0 10px; color: var(--muted); font: .78rem/1.5 var(--mono); text-transform: lowercase; }
 .finding-content p { color: #c2c6c1; line-height: 1.7; }
 .finding-evidence { display: grid; gap: 8px; margin: 18px 0; }
 .evidence-row { display: grid; grid-template-columns: minmax(120px,.45fr) 1fr; gap: 16px; padding: 13px; background: #080b09; font: .8rem/1.55 var(--mono); overflow-wrap: anywhere; }
@@ -447,16 +472,109 @@ button, a { -webkit-tap-highlight-color: transparent; }
  * so what somebody sees is byte-for-byte the PNG they download. That is also
  * why it carries a fixed 1200/630 aspect — the element is the artefact.
  */
-.share-block { margin-top: 48px; padding: 34px; border: 1px solid #546e0b; border-radius: var(--radius); background: var(--panel); }
-.share-block h2 { margin: 0; font-size: clamp(1.6rem, 3.4vw, 2.4rem); letter-spacing: -.03em; }
-.share-lead { max-width: 620px; margin: 12px 0 0; color: var(--muted); line-height: 1.7; }
-.share-card { display: block; width: 100%; max-width: 760px; height: auto; aspect-ratio: 1200 / 630; margin: 26px 0 0; border-radius: 12px; background: var(--ink); }
-.share-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.share-block { padding: 0 32px 26px; }
+.share-card { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 630; margin: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--ink); }
+.share-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
 .share-actions .button { min-width: 0; }
-.share-glyph { font-style: normal; font-weight: 700; }
+/* Icons ride with the label rather than sitting in a fixed gutter, so a button
+   that wraps keeps its glyph attached to the first word. */
+.button .icon { flex: none; margin-right: 7px; vertical-align: -2px; }
+.share-x:hover .icon, .share-reddit:hover .icon { opacity: 1; }
+
+/* One line, two columns — or one column when only one of them qualifies, which
+   is the common case. `auto-fit` collapses the empty track instead of leaving a
+   half-width block stranded beside nothing. */
+/* The report is a dense document, not a landing page. The full section rhythm
+   (up to 128px top and bottom) opened gaps here wide enough to read as the end
+   of the page. */
+.report-tech { padding: clamp(34px, 4vw, 52px) 0 0; }
+.report-tech .card-grid { margin-top: 16px; }
+.report-extras { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-top: clamp(48px, 6vw, 76px); padding-top: clamp(36px, 4vw, 52px); border-top: 1px solid #171d19; }
+.report-extra { min-width: 0; padding: 26px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.report-extra h2 { margin: 8px 0 0; font-size: 1.3rem; letter-spacing: -.02em; }
+.report-extra .section-lead { max-width: none; margin-top: 12px; font-size: .95rem; }
+.report-extra .share-actions { margin-top: 18px; }
+.badge-block .badge-preview { margin: 18px 0 14px; }
+.badge-preview { display: block; margin: 18px 0; image-rendering: auto; }
+.badge-snippet { display: block; max-width: 100%; margin: 0 0 14px; }
+.badge-snippet span { display: block; margin-bottom: 7px; color: var(--muted); font: 700 .78rem/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.badge-snippet input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #0a0c0a;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: .82rem;
+}
+
+/* --- Wall of Fame ------------------------------------------------------- */
+.wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(258px, 1fr)); gap: 16px; margin: 30px 0; }
+.wall-card { position: relative; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.wall-card h2 { margin: 12px 0 6px; font-size: 1.12rem; overflow-wrap: anywhere; }
+.wall-card p { margin: 0 0 14px; color: var(--muted); font-size: .86rem; }
+.wall-card a { color: var(--acid); font-size: .88rem; }
+.wall-grade {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #0d1207;
+  border: 1px solid var(--acid);
+  color: var(--acid);
+  font-family: var(--mono);
+  font-weight: 800;
+  font-size: .88rem;
+}
+/* S+ is the only grade that breaks 100, so it is the only one that gets filled. */
+.wall-grade-splus { background: var(--acid); color: #090b09; }
+
+.wall-cta { margin: 36px 0 0; padding: 30px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); text-align: center; }
+.wall-cta h2 { margin: 0 0 8px; font-size: 1.35rem; }
+.wall-cta p { margin: 0 0 18px; color: var(--muted); }
+
+.wall-optin { padding-top: clamp(36px, 4vw, 56px); }
+.wall-optin .section-lead { margin-bottom: 20px; }
+
+/* --- Comparison pages ---------------------------------------------------- */
+.vs-page .vs-prose { max-width: 720px; }
+.vs-page .vs-prose p { color: #d0d3cf; font-size: 1.02rem; line-height: 1.78; }
+.vs-section { margin-top: clamp(34px, 4vw, 56px); }
+.vs-section h2 { margin: 0 0 14px; font-size: clamp(1.4rem, 2.4vw, 1.95rem); letter-spacing: -.02em; }
+.vs-honesty { padding: 26px; border: 1px solid var(--line); border-left: 3px solid var(--acid); border-radius: 10px; background: var(--panel); }
+.vs-honesty .button { margin-top: 18px; }
+
+/* Wide tables scroll inside their own box rather than widening the document. */
+.vs-table-wrap { overflow-x: auto; margin: 30px 0; border: 1px solid var(--line); border-radius: 10px; }
+.vs-table { width: 100%; border-collapse: collapse; font-size: .94rem; }
+.vs-table th, .vs-table td { padding: 13px 16px; text-align: left; vertical-align: top; }
+.vs-table thead th { background: var(--panel-strong); color: var(--text); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+.vs-table tbody tr + tr th, .vs-table tbody tr + tr td { border-top: 1px solid var(--line); }
+.vs-table tbody th { color: var(--text); font-weight: 650; }
+.vs-table tbody td { color: var(--muted); }
+/* Radar's own column, so it reads as the subject rather than one of three. */
+.vs-table tbody td:first-of-type { color: #d7dad6; }
+
+/* The error shown instead of a report when the site could not be read. */
+.unscannable-evidence { margin: 22px 0; border: 1px solid var(--line); border-radius: 6px; }
+.unscannable-evidence .evidence-row { padding: 11px 14px; }
+.unscannable-evidence .evidence-row + .evidence-row { border-top: 1px solid var(--line); }
 .share-x:hover { border-color: var(--text); color: var(--text); }
 .share-reddit:hover { border-color: #ff5700; color: #ff8b4d; }
 .share-note { min-height: 1.2em; margin: 14px 0 0; color: var(--muted); font: .85rem/1.4 var(--mono); }
+/* Closes the panel: what is true about this link on the left, the control that
+   changes it on the right. A rule rather than a coloured notice — it is a
+   statement of fact, not a warning. */
+.expiry-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 16px 32px; border-top: 1px solid var(--line); }
+.expiry-status { display: inline-flex; align-items: center; gap: 9px; color: var(--muted); font-size: .9rem; }
+.expiry-status .icon { flex: none; color: var(--acid-soft); }
+.expiry-control { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: .85rem; }
+.expiry-control select { min-height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--ink); color: var(--text); font: inherit; }
 
 /*
  * Public grade distribution (/stats).
@@ -614,7 +732,14 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .terminal-score { align-items: flex-start; flex-direction: column; }
   .card-grid, .benefit-grid, .steps, .plans { grid-template-columns: 1fr; }
   .score-card { min-height: 350px; }
-  .share-block { padding: 24px 20px; }
+  .report-hero { padding: 24px 20px; }
+  .share-block { padding: 0 20px 20px; }
+  .expiry-bar { padding: 14px 20px; }
+  .report-extra { padding: 22px 20px; }
+  .checks-head { margin-top: 34px; }
+  .finding summary { gap: 10px; padding: 14px 15px; }
+  .finding-content { padding: 0 15px 18px 40px; }
+  .status { padding: 4px 9px; font-size: .74rem; }
   .share-actions .button { width: 100%; }
   .stats-total { text-align: left; }
   .grade-band { grid-template-columns: 54px 1fr auto; gap: 12px; padding: 12px 14px; }
@@ -622,9 +747,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .page-header, .report-hero { display: grid; grid-template-columns: 1fr; align-items: start; }
   .report-grade { min-width: 0; border-left: 0; border-top: 1px solid var(--line); }
   .report-summary { grid-template-columns: repeat(2, 1fr); }
-  .finding summary { grid-template-columns: 1fr auto; }
-  .finding summary .index { display: none; }
-  .finding-content { padding-left: 20px; }
   .evidence-row { grid-template-columns: 1fr; }
   .form-grid { grid-template-columns: 1fr; }
   .field-full { grid-column: auto; }
@@ -640,7 +762,14 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .terminal-bar { padding: 15px 18px; }
   .terminal-body { padding: 19px; }
   .terminal-check { gap: 12px; }
-  .proof-pill { font-size: .82rem; }
+  .proof-pill { min-height: 30px; padding: 0 11px; font-size: .8rem; }
+  .button { min-height: 44px; padding: 0 15px; font-size: .92rem; }
+  .filter { min-height: 34px; padding: 0 12px; font-size: .85rem; }
+  .badge-snippet input { font-size: .75rem; }
+  .wall-grid { grid-template-columns: 1fr; }
+  .wall-cta { padding: 22px; }
+  .vs-table { font-size: .87rem; }
+  .vs-table th, .vs-table td { padding: 11px 12px; }
   .summary-row, .metric-grid, .stat-grid { grid-template-columns: 1fr; }
   .admin-row { grid-template-columns: 1fr auto; }
   .admin-row-bar { display: none; }

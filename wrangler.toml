@@ -1,30 +1,57 @@
-#:schema node_modules/wrangler/config-schema.json
+# ---------------------------------------------------------------------------
+# RADAR staging environment.
 #
-# THE ONE AND ONLY wrangler config for Radar.
-# One Worker, one deploy: `backend/` is the Worker, `frontend/` is the ASSETS binding.
-# There is no Cloudflare Pages project. If you think there is, your context is stale.
+# This Worker exists only for staging. There are no additional Wrangler
+# environments inside this configuration.
+#
+# It is a production-like rehearsal environment running on a real hostname,
+# behind Cloudflare Access.
+#
+# It runs on the same zone as production so issues that only appear on a real
+# custom domain can be caught here first, including:
+#
+# - Clerk `azp` checks against PUBLIC_BASE_URL
+# - Turnstile hostname allowlists
+# - cookie scope
+# - SELF binding behavior
+# - custom-domain routing
+#
+# Cloudflare Access is NOT configured from this file. Access is an account-level
+# policy and must be configured separately before deploying this Worker.
+#
+# Before the first deploy:
+#
+# npx wrangler d1 create radar-db-staging
+#   → paste the database ID below
+#
+# npx wrangler d1 migrations apply radar-db-staging --remote
+# ---------------------------------------------------------------------------
 
-name = "hacktheworld-radar"
+#:schema node_modules/wrangler/config-schema.json
+
+name = "hacktheworld-radar-staging"
 main = "backend/src/index.ts"
 compatibility_date = "2026-07-31"
 compatibility_flags = ["nodejs_compat"]
+# Vars already on this Worker survive a deploy that does not mention them, so a
+# value set by hand in the dashboard is not silently stripped on the next push.
 keep_vars = true
 
-# Static frontend. The frontend agent builds into ./frontend.
-#
-# `run_worker_first = true`, not `["/api/*"]`.
-#
-# With a path list, ONLY those paths invoke the Worker — every other request is
-# answered by the asset layer and `backend/src/index.ts` never runs. That is
-# fine until the Worker is the thing adding security headers, at which point the
-# headers exist in code, pass their tests, deploy successfully, and are absent
-# from every HTML response. Radar kept scoring 40/F on itself with the fix
-# already shipped. See docs/ENGINEERING/GOTCHAS.md.
+
+# ---------------------------------------------------------------------------
+# Static assets
+# ---------------------------------------------------------------------------
+
 [assets]
 directory = "./frontend"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = true
+
+
+# ---------------------------------------------------------------------------
+# Observability
+# ---------------------------------------------------------------------------
 
 [observability]
 enabled = true
@@ -32,166 +59,84 @@ enabled = true
 [placement]
 mode = "smart"
 
-# Public product domain. The zone already has a proxied `*.hackthe.world` record,
-# so this route attaches without creating DNS. Rollback = delete this block.
+
+# ---------------------------------------------------------------------------
+# Staging hostname
+#
+# Runs on the same zone as production so custom-domain behavior is exercised
+# before changes reach production.
+# ---------------------------------------------------------------------------
+
 [[routes]]
-pattern = "radar.hackthe.world"
-zone_name = "hackthe.world"
-custom_domain = true
-
-[vars]
-ENVIRONMENT = "production"
-PUBLIC_BASE_URL = "https://radar.hackthe.world"
-# Turnstile widget key. Public by design — the browser needs it. Served to the
-# frontend by GET /api/catalogue so there is only ever one copy.
-TURNSTILE_SITE_KEY = "0x4AAAAAAED-VXu3Sdy9n9xu"
-# Enforcement. Must not be "true" unless TURNSTILE_SITE_KEY above is set and the
-# widget is confirmed rendering — otherwise every guest scan is refused for a
-# missing token with nothing on screen to solve. See docs/DECISIONS/0008.
-# Site key set and widget verified invisible in production 2026-08-03.
-REQUIRE_TURNSTILE = "true"
-# Comma-separated Clerk user ids that may read GET /api/stats, open /admin, and
-# run scans without spending quota.
-#
-# EMPTY MEANS NOBODY. That is deliberate — the endpoint reads every metric and
-# every Plus reservation answer, so a deploy that loses this var must hide the
-# dashboard rather than publish it, and meter the operator rather than free
-# everyone.
-#
-# First operator verified through the production Clerk sign-in flow on
-# 2026-08-03. See docs/ENGINEERING/ENV.md.
-ADMIN_CLERK_USER_IDS = "user_3HQ63ghjmAWa30EYuWCQyrWgilg"
-
-[[d1_databases]]
-binding = "DB"
-database_name = "radar-db"
-database_id = "cfebb7c8-e210-4f1b-95f5-941ef00a0271"
-migrations_dir = "backend/migrations"
-
-# Native Cloudflare Email Sending binding. The route hardcodes the operator
-# recipient; no request field can control the destination address.
-[[send_email]]
-name = "EMAIL"
-
-# Service binding pointing back at this same Worker.
-#
-# A Worker cannot fetch its own hostname: the subrequest skips the Worker and
-# goes to the origin, which for a Workers-only domain does not exist, so it
-# returns 522. Scanning radar.hackthe.world graded that error page until this
-# binding existed. Same-host scan requests go through it instead.
-[[services]]
-binding = "SELF"
-service = "hacktheworld-radar"
-
-# ---------------------------------------------------------------------------
-# Beta. A workers.dev scratch deploy. Never points at prod.
-#
-# It shares staging's database rather than owning one. `radar-db-beta` was
-# specified, never created, and sat here as a placeholder id that would have
-# failed on first contact — while branch pushes deploy to staging, so beta is
-# reached by hand or not at all. A third database nobody migrates is a third
-# way to be surprised; one non-production database that every non-production
-# deploy exercises is the point of having a rehearsal at all.
-#
-# The consequence is real and intended: beta writes into staging's data. Nothing
-# here is precious, but do not read a staging scan as untouched by beta.
-# ---------------------------------------------------------------------------
-[env.beta]
-name = "hacktheworld-radar-beta"
-
-[env.beta.assets]
-directory = "./frontend"
-binding = "ASSETS"
-not_found_handling = "single-page-application"
-run_worker_first = true
-
-[env.beta.observability]
-enabled = true
-
-[env.beta.vars]
-ENVIRONMENT = "beta"
-PUBLIC_BASE_URL = "https://hacktheworld-radar-beta.inds-space.workers.dev"
-REQUIRE_TURNSTILE = "false"
-
-[[env.beta.d1_databases]]
-binding = "DB"
-database_name = "radar-db-staging"
-database_id = "8abd7ad2-8e38-43f5-9191-80d0ae360e69"
-migrations_dir = "backend/migrations"
-
-[[env.beta.services]]
-binding = "SELF"
-service = "hacktheworld-radar-beta"
-
-# ---------------------------------------------------------------------------
-# Staging. A production rehearsal on a real hostname, behind Cloudflare Access.
-#
-# Beta above is a workers.dev scratch deploy. This is different on purpose: it
-# runs on the same zone as production, so the things that only break on a real
-# custom domain — the Clerk `azp` check against PUBLIC_BASE_URL, the Turnstile
-# widget's hostname allowlist, the self-scan through the SELF binding, cookie
-# scope — break here first instead of in production.
-#
-# Access is NOT configured from this file. Cloudflare Access is an account-level
-# policy and wrangler has no say in it. `docs/ENGINEERING/DEPLOYMENT.md` has the
-# steps; until that policy exists this hostname is public, so create it before
-# the first deploy, not after.
-#
-# Before the first staging deploy:
-#   npx wrangler d1 create radar-db-staging   → paste the id below
-#   npx wrangler d1 migrations apply radar-db-staging --remote --env staging
-# ---------------------------------------------------------------------------
-[env.staging]
-name = "hacktheworld-radar-staging"
-
-[env.staging.assets]
-directory = "./frontend"
-binding = "ASSETS"
-not_found_handling = "single-page-application"
-run_worker_first = true
-
-[env.staging.observability]
-enabled = true
-
-[env.staging.placement]
-mode = "smart"
-
-# Same zone as production. The proxied `*.hackthe.world` record means this
-# attaches without creating DNS. Rollback = delete this block and redeploy.
-[[env.staging.routes]]
 pattern = "staging.radar.hackthe.world"
 zone_name = "hackthe.world"
 custom_domain = true
 
-[env.staging.vars]
+
+# ---------------------------------------------------------------------------
+# Staging variables
+# ---------------------------------------------------------------------------
+
+[vars]
 ENVIRONMENT = "staging"
 PUBLIC_BASE_URL = "https://staging.radar.hackthe.world"
-# Deliberately off, and it stays off until a Turnstile widget exists whose
-# hostname allowlist contains staging.radar.hackthe.world. A site key is bound
-# to its hostnames: reusing production's here fails every challenge, and
-# REQUIRE_TURNSTILE = "true" would then refuse every guest scan with nothing on
-# screen to solve. See docs/DECISIONS/0008.
+
+# Deliberately disabled until a Turnstile widget exists whose hostname
+# allowlist contains:
+#
+#   staging.radar.hackthe.world
+#
+# Reusing a site key that does not allow this hostname causes challenges to
+# fail. Enabling REQUIRE_TURNSTILE before that would block guest scans.
+
 REQUIRE_TURNSTILE = "false"
+# Clerk publishable key. Public by design: it is served to every browser that
+# loads the page, which is why it lives here in plain text next to the Turnstile
+# site key rather than in `wrangler secret`. The matching CLERK_SECRET_KEY is a
+# secret and is set out of band — it is never in this file.
+#
+# This is the same Clerk instance the live site uses, so accounts are shared
+# between the two. Clerk validates the `azp` claim against the origin, so
+# `https://staging.radar.hackthe.world` has to be an allowed origin on that
+# instance or every sign-in here fails with a 401 that looks like a Radar bug.
+CLERK_PUBLISHABLE_KEY = "pk_live_Y2xlcmsucmFkYXIuaGFja3RoZS53b3JsZCQ"
+
 ADMIN_CLERK_USER_IDS = "user_3HQ63ghjmAWa30EYuWCQyrWgilg"
 
-[[env.staging.d1_databases]]
+
+# ---------------------------------------------------------------------------
+# Staging D1 database
+#
+# Completely separate from production.
+# ---------------------------------------------------------------------------
+
+[[d1_databases]]
 binding = "DB"
 database_name = "radar-db-staging"
 database_id = "8abd7ad2-8e38-43f5-9191-80d0ae360e69"
 migrations_dir = "backend/migrations"
 
-# Staging scans itself through this, exactly as production does. Points at the
-# staging Worker — never at production. See the SELF note above.
-[[env.staging.services]]
+
+# ---------------------------------------------------------------------------
+# SELF binding
+#
+# Staging calls itself through this binding exactly as production does.
+# This must always point to the staging Worker and never production.
+# ---------------------------------------------------------------------------
+
+[[services]]
 binding = "SELF"
 service = "hacktheworld-radar-staging"
 
-# Bindings do not inherit into environments, so this has to be repeated or the
-# Plus reservation route 500s on a missing EMAIL binding — on the environment
-# whose whole job is to catch that before production does.
+
+# ---------------------------------------------------------------------------
+# Email
 #
-# The recipient is hardcoded in the route, so staging mail lands in the same
-# operator inbox as production mail. Delete this block if you would rather
-# staging not send at all; the route will fail loudly instead of silently.
-[[env.staging.send_email]]
+# Required by routes such as the Plus reservation flow.
+#
+# The recipient is hardcoded by the application, so staging mail currently
+# reaches the same operator inbox as production mail.
+# ---------------------------------------------------------------------------
+
+[[send_email]]
 name = "EMAIL"

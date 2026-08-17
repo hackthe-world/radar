@@ -5,12 +5,14 @@ import {
   apiHeaders,
   cardHostFrom,
   classifyTurnstileError,
+  currentExpiryChoice,
   displayHost,
   formatDate,
   gradeColour,
   gradeLadderRows,
   normalizeTarget,
   routeFor,
+  scannedAtParts,
   scoreCardCopy,
   scoreCardFileName,
   shareMessage,
@@ -22,6 +24,7 @@ const homeContent = JSON.parse(readFileSync(new URL("../content/home.json", impo
 const toolsContent = JSON.parse(readFileSync(new URL("../content/tools.json", import.meta.url), "utf8"));
 const appSource = readFileSync(new URL("./public/app.js", import.meta.url), "utf8");
 const builtHtml = readFileSync(new URL("../frontend/index.html", import.meta.url), "utf8");
+const css = readFileSync(new URL("./src/styles/global.css", import.meta.url), "utf8");
 
 assert.equal(normalizeTarget(" example.com "), "https://example.com");
 assert.equal(normalizeTarget("http://example.com/path"), "http://example.com/path");
@@ -30,7 +33,45 @@ assert.deepEqual(routeFor("/account"), { name: "account" });
 assert.deepEqual(routeFor("/admin"), { name: "admin" });
 assert.deepEqual(routeFor("/stats"), { name: "stats" });
 assert.deepEqual(routeFor("/stats/"), { name: "stats" });
+assert.deepEqual(routeFor("/wall-of-fame"), { name: "wall-of-fame" });
+assert.deepEqual(routeFor("/wall-of-fame/"), { name: "wall-of-fame" });
+// The slug is the key in content/vs.json, so a comparison page is added by
+// editing content rather than code.
+assert.deepEqual(routeFor("/vs/securityheaders"), { name: "vs", slug: "securityheaders" });
+assert.deepEqual(routeFor("/vs/mozilla-observatory/"), { name: "vs", slug: "mozilla-observatory" });
+// Uppercase and path traversal are not slugs. A /vs URL that does not match
+// must reach the 404, never the renderer — an unknown slug renders nothing, and
+// "nothing" and "a page we have not written yet" should not look identical.
+assert.deepEqual(routeFor("/vs/Foo"), { name: "not-found" });
+assert.deepEqual(routeFor("/vs/a/b"), { name: "not-found" });
+assert.deepEqual(routeFor("/vs/"), { name: "not-found" });
 assert.equal(formatDate(null), "Permanent");
+
+// The report header sets date, time and duration as three separate segments, so
+// the two halves must come back apart rather than as one formatted string.
+const parts = scannedAtParts(1785000000);
+assert.ok(parts.date.length > 0 && parts.time.length > 0);
+assert.ok(!parts.date.includes(parts.time), "The date segment must not repeat the time");
+assert.doesNotMatch(parts.date, /:/, "The date segment must carry no clock time");
+
+// The expiry select shows the lifetime in force. A permanent link is exactly
+// "Never", and a preset duration maps to its own option.
+assert.equal(currentExpiryChoice(null, 1785000000), "permanent");
+assert.equal(currentExpiryChoice(undefined, 1785000000), "permanent");
+assert.equal(currentExpiryChoice(1785000000 + 24 * 3600, 1785000000), "24");
+assert.equal(currentExpiryChoice(1785000000 + 168 * 3600, 1785000000), "168");
+// An expiry that matches no preset must fall back to the placeholder rather than
+// round itself to the nearest option — that would tell somebody their client's
+// link dies at a time it does not.
+assert.equal(currentExpiryChoice(1785000000 + 5 * 3600, 1785000000), "");
+assert.equal(currentExpiryChoice(1785000000 + 3600, null), "");
+
+// The row markup lost its numbered index column; the stale mobile override that
+// still targeted it reflowed the verdict pill onto its own full-width line.
+assert.doesNotMatch(appSource, /summary><span class="index"/);
+// minmax(0, 1fr) is what lets a long check name wrap instead of shoving the
+// pill out of the row, so the track definition is worth pinning.
+assert.match(css, /\.finding summary \{[^}]*minmax\(0, 1fr\)/);
 assert.equal(accountDisplayName({ email: null }), "Signed-in account");
 
 const authenticated = await apiHeaders({ "content-type": "application/json" }, {
