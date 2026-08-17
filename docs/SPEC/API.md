@@ -68,7 +68,7 @@ Run a scan. Works signed in or as a guest.
 {
   "report": { /* ScanReport, redacted for the caller's plan — see below */ },
   "reportUrl": "https://radar.hackthe.world/scan/k3mq7xd9",
-  "expiresAt": 1785000000,        // epoch seconds; null for Plus (permanent)
+  "expiresAt": null,              // always null — every scan is stored permanent
   "quota": { "used": 3, "limit": 5, "remaining": 2, "resetsAt": 1784995200, "bypassed": false }
 }
 ```
@@ -109,14 +109,135 @@ Fetch a stored report. Public by link — that is the shareable-report feature.
   "report": { /* ScanReport */ },
   "reportUrl": "…",
   "createdAt": 1784900000,
-  "expiresAt": 1785000000,        // null = permanent
+  "expiresAt": null,              // null = permanent, which is the default
   "isOwner": true,                // the signed-in user ran this scan
-  "permanent": false
+  "permanent": true,              // a fact about this row, not about the viewer
+  "canSetExpiry": true            // owner, on a plan with `temporaryLinks`
 }
 ```
 
 `410 report_expired` once past `expiresAt`. Render that as "this link expired,
 run a fresh scan", not as a 404.
+
+### GET /badge/:target
+
+A shields-style SVG grade badge. `/badge/example.com.svg` — the `.svg`
+extension is required so the URL pastes into Markdown unmodified.
+
+Public, unauthenticated, and **not** under `/api/` — the URL's job is to be
+typed into someone else's README by hand.
+
+**Always 200, always an SVG.** There is no 404 and no error shape. A badge that
+404s puts a broken image in a stranger's README, and whoever sees it cannot tell
+our bug from their typo. An unknown host, an unparseable target and a grade
+below the floor all return the same neutral `unrated` badge.
+
+**It never runs a scan.** Badges are fetched by crawlers, proxies, CI jobs and
+GitHub's image cache — none of which are a person asking for a scan. Wiring a
+scan to this request would make any repository a button that fires unlimited
+scans at a third party from Radar's IP range. It reads the most recent stored
+`graded` scan for the host and nothing else.
+
+**Publication floor: S+, S, A, B.** Anything lower renders `unrated`, identical
+to a host Radar has never seen. The two cases are deliberately
+indistinguishable — if they differed, the endpoint would answer "have you
+scanned this, and was it bad?" for any domain on the internet.
+
+```
+Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+Content-Type:  image/svg+xml; charset=utf-8
+```
+
+---
+
+### PATCH /api/scan/:id/expiry
+
+Set or clear a report's expiry. Owner only.
+
+**Body**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `expiresInHours` | integer \| null | yes | Hours from now, 1–8760. `null` restores the link to permanent. Omitting the field is a `400`, because "no value" and "permanent" are different requests. |
+
+**200 response**
+
+```jsonc
+{ "expiresAt": 1785000000, "permanent": false }
+```
+
+Setting an expiry needs a plan with `temporaryLinks` — `402 plan_required`
+otherwise. **Clearing one never does.** Permanent is the state every report
+starts in, so restoring it cannot be the thing someone has to pay for, and a
+lapsed subscription must not strand a report on a countdown its owner can no
+longer stop.
+
+`404 not_found` when the id does not exist *or* belongs to someone else — the
+same response either way, so poking at ids does not reveal which ones are real.
+Unlike `GET`, this works on an already-expired report: the row is still there,
+and an owner who set an hour to try the feature out needs a way back.
+
+---
+
+## Wall of Fame
+
+A public page listing sites that scored well **and asked to be listed**. Opt-in
+only, and only ever passes — it is a trophy cabinet, not a shame list.
+
+### GET /api/wall
+
+Public. Returns `{ entries, grades }`.
+
+```jsonc
+{
+  "entries": [
+    { "host": "example.com", "grade": "S+", "score": 104,
+      "scanId": "k3mq7xd9", "scannedAt": 1784900000, "listedAt": 1784800000 }
+  ],
+  "grades": ["S+", "S", "A"]
+}
+```
+
+**The grade is read live, not stored.** Each entry's grade comes from that
+host's most recent `graded` scan, resolved at query time. A listed site that
+regresses below the floor disappears from the wall by itself. Storing the grade
+at opt-in would mean the page kept advertising an A for a site that fell to a D
+six months ago — a claim Radar would be making on that site's behalf and getting
+wrong — and would need a scheduled job to stay honest. This needs none.
+
+A host whose latest scan was `unscannable` also drops off, rather than falling
+back to an older passing grade. A stale pass is the specific dishonesty this
+design exists to prevent.
+
+### POST /api/wall
+
+List a site. **Requires a session.** Body: `{ "scanId": "…" }`.
+
+The caller must be the account that ran the scan, the scan must be `graded`,
+and the grade must be S+, S or A. `201` on success.
+
+This is **not** proof of domain ownership and does not pretend to be. It is the
+strongest claim available without a DNS challenge, and it buys the two things
+that matter: every listing is attached to an accountable account rather than an
+anonymous request, and nobody can list a domain they have not even scanned.
+Guests get a sign-in prompt, which is the right amount of friction for putting a
+name on a public page.
+
+Re-posting the same host updates which scan the listing points at but does not
+change its owner — the first account to list a host keeps responsibility for it,
+so a later scanner cannot quietly take over someone else's listing.
+
+`400 bad_request` when the grade is below the floor, with `grade` and
+`required` in `details`. `404 not_found` when the scan does not exist *or*
+belongs to someone else — the same response either way.
+
+### DELETE /api/wall/:host
+
+Remove your own listing. `404` if it does not exist or is not yours; the wall
+is public, so who listed a host is not something to confirm.
+
+Opting out deletes the row outright. There is no withdrawn flag — "remove me
+from your public list" should leave nothing behind.
 
 ---
 
@@ -131,7 +252,7 @@ run a fresh scan", not as a 404.
   "durationMs": 3421,
   "outcome": "graded",             // or "unscannable" — see below
   "unscannableReason": null,       // "unreachable" | "no_page_served"
-  "score": { "base": 78, "baseMax": 100, "bonus": 5, "bonusMax": 5, "total": 83, "max": 105, "grade": "B" },
+  "score": { "base": 78, "baseMax": 100, "bonus": 5, "bonusMax": 5, "total": 83, "max": 100, "grade": "B" },
   "summary": { "passed": 9, "warnings": 2, "failed": 2, "informational": 5 },
   "findings": [ /* Finding[] — see below */ ],
   "technology": { "server": "cloudflare", "cdn": "Cloudflare", "hosting": null, "frameworks": ["Next.js"] },
@@ -270,12 +391,12 @@ how the homepage knows how many scans are left before sign-in.
   "plan": "free",
   "user": { "id": "…", "email": "you@example.com", "createdAt": 1784000000 },
   "capabilities": {
-    "scansPerDay": 10, "reportTtlHours": 48, "savedSites": 3, "scanHistory": 10,
+    "scansPerDay": 10, "temporaryLinks": false, "savedSites": 3, "scanHistory": 10,
     "detailedEvidence": false, "remediationGuidance": false,
     "advancedDiscovery": false, "exports": false
   },
   "quota": { "used": 2, "limit": 10, "remaining": 8, "resetsAt": 1784995200, "unmetered": false },
-  "recentScans": [{ "id": "…", "targetHost": "example.com", "score": 83, "grade": "B", "outcome": "graded", "createdAt": 1784900000, "expiresAt": 1785000000 }],
+  "recentScans": [{ "id": "…", "targetHost": "example.com", "score": 83, "grade": "B", "outcome": "graded", "createdAt": 1784900000, "expiresAt": null }],
   "savedSites": [{ "id": "…", "host": "example.com", "label": null, "createdAt": 1784000000 }]
 }
 ```
@@ -503,10 +624,10 @@ there is only one copy of the numbers.
   "clerk": { "publishableKey": "pk_test_…" },
   "turnstile": { "siteKey": "0x4AAA…", "required": true },
   "scoring": {
-    "baseMax": 100, "bonusMax": 5, "max": 105,
+    "baseMax": 100, "bonusMax": 5, "max": 100,
     "checks": [{ "id": "https_enabled", "points": 5 }, …],
     "bonusCheck": { "id": "permissions_policy", "points": 5 },
-    "grades": [{ "grade": "S+", "min": 101, "max": 105 }, …]
+    "grades": [{ "grade": "S+", "min": 101, "max": 105 }, …]   // band edges, not the denominator
   },
   "plans": [{ "plan": "guest", "capabilities": { … } }, …]
 }

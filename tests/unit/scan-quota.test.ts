@@ -145,13 +145,14 @@ describe('effectivePlan — served at, not held', () => {
     expect(actor.plan).toBe('free');
   });
 
-  it('buys the operator unlimited history and permanent reports', () => {
-    // These two are what "unlimited scan history" actually means downstream:
-    // `scanHistory: null` stops the list being truncated, and
-    // `reportTtlHours: null` stops the rows expiring out from under it.
+  it('buys the operator unlimited history and the top tier of every capability', () => {
+    // `scanHistory: null` is what "unlimited scan history" actually means
+    // downstream — it stops the list being truncated. Reports no longer expire
+    // on any plan, so there is nothing left for retention to buy; what an
+    // operator gains is the ability to expire one on purpose.
     const served = capabilitiesFor(effectivePlan(buildEnv({ ADMIN_CLERK_USER_IDS: OPERATOR }), signedIn(OPERATOR)));
     expect(served.scanHistory).toBeNull();
-    expect(served.reportTtlHours).toBeNull();
+    expect(served.temporaryLinks).toBe(true);
     expect(served.detailedEvidence).toBe(true);
   });
 });
