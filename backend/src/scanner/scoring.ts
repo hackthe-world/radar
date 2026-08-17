@@ -2,8 +2,18 @@
  * Scoring and grading.
  *
  * The base score is exactly 100 points across 12 checks; Permissions-Policy adds
- * up to 5 bonus points on top, so the maximum is 105 and only a site that clears
- * everything plus the bonus can reach S+.
+ * up to 5 bonus points on top.
+ *
+ * **Radar always scores out of 100.** The bonus is not part of the denominator —
+ * it sits above it, so a site that sets a Permissions-Policy lands somewhere
+ * between 101 and 105 *out of 100*. That is the whole point of a bonus: it reads
+ * as "this one went further" at a glance. Showing 105/105 made a perfect site
+ * look merely complete, which is the opposite of what it earned.
+ *
+ * So there are two numbers and they are not interchangeable:
+ *   SCORE_SCALE   (100) — the denominator every surface prints
+ *   SCORE_CEILING (105) — the highest total actually reachable
+ * `total` may legitimately exceed `SCORE_SCALE`. Nothing should clamp it to 100.
  *
  * The point budget below is the contract. `assertScoringIntegrity` fails the
  * test suite if the checks ever stop adding up to it.
@@ -13,7 +23,12 @@ import type { Finding, Grade, ScanSummary, ScoreBreakdown } from './types.js';
 
 export const BASE_MAX = 100;
 export const BONUS_MAX = 5;
-export const SCORE_MAX = BASE_MAX + BONUS_MAX;
+
+/** The denominator shown everywhere. Bonus points sit on top of this, not inside it. */
+export const SCORE_SCALE = BASE_MAX;
+
+/** The highest total a site can actually reach: every base point plus the bonus. */
+export const SCORE_CEILING = BASE_MAX + BONUS_MAX;
 
 /** The bonus check. Its points sit outside the 100-point base budget. */
 export const BONUS_FINDING_ID = 'permissions_policy';
@@ -65,7 +80,7 @@ export function scoreFindings(findings: Finding[]): ScoreBreakdown {
   bonus = Math.max(0, Math.min(BONUS_MAX, Math.round(bonus)));
   const total = base + bonus;
 
-  return { base, baseMax: BASE_MAX, bonus, bonusMax: BONUS_MAX, total, max: SCORE_MAX, grade: gradeFor(total) };
+  return { base, baseMax: BASE_MAX, bonus, bonusMax: BONUS_MAX, total, max: SCORE_SCALE, grade: gradeFor(total) };
 }
 
 export function summarise(findings: Finding[]): ScanSummary {

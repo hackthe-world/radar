@@ -13,7 +13,7 @@ lands on homepage
 sees a report with a score and a grade
    ↓  hits a limit that matters to them
 creates a free account
-   ↓  wants remediation or a permanent link
+   ↓  wants remediation, advanced discovery or exports
 reserves Plus early access
 ```
 

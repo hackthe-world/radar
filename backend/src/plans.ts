@@ -16,8 +16,18 @@ export type AccountPlan = (typeof ACCOUNT_PLANS)[number];
 export interface PlanCapabilities {
   /** Scans allowed per UTC day. */
   scansPerDay: number;
-  /** How long a report link stays resolvable. `null` = never expires. */
-  reportTtlHours: number | null;
+  /**
+   * May this plan put an expiry on its own report links?
+   *
+   * There is no `reportTtlHours` any more, and its absence is the feature:
+   * every report Radar stores is permanent, on every plan, guests included. A
+   * link that dies is a link nobody forwards, and the north star is reports
+   * that get shared — charging for permanence taxed the one behaviour the
+   * product wants. Expiry is now something a paid plan *opts into* for a
+   * specific report, for the case where the evidence is a client's and should
+   * not outlive the engagement.
+   */
+  temporaryLinks: boolean;
   /** How many sites may be saved. 0 = feature unavailable. */
   savedSites: number;
   /** How many past scans are listed in history. 0 = no history. `null` = unlimited. */
@@ -35,7 +45,7 @@ export interface PlanCapabilities {
 const CAPABILITIES: Record<Plan, PlanCapabilities> = {
   guest: {
     scansPerDay: 5,
-    reportTtlHours: 24,
+    temporaryLinks: false,
     savedSites: 0,
     scanHistory: 0,
     detailedEvidence: false,
@@ -45,7 +55,7 @@ const CAPABILITIES: Record<Plan, PlanCapabilities> = {
   },
   free: {
     scansPerDay: 10,
-    reportTtlHours: 48,
+    temporaryLinks: false,
     savedSites: 3,
     scanHistory: 10,
     detailedEvidence: false,
@@ -55,7 +65,7 @@ const CAPABILITIES: Record<Plan, PlanCapabilities> = {
   },
   plus: {
     scansPerDay: 25,
-    reportTtlHours: null,
+    temporaryLinks: true,
     savedSites: 25,
     scanHistory: null,
     detailedEvidence: true,
@@ -65,7 +75,7 @@ const CAPABILITIES: Record<Plan, PlanCapabilities> = {
   },
   team: {
     scansPerDay: 100,
-    reportTtlHours: null,
+    temporaryLinks: true,
     savedSites: 250,
     scanHistory: null,
     detailedEvidence: true,
