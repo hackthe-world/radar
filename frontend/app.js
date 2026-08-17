@@ -128,6 +128,10 @@ export function routeFor(pathname) {
   return { name: "not-found" };
 }
 
+export function targetFromSearch(search) {
+  return new URLSearchParams(search).get("url") || "";
+}
+
 /** The current route name, used as the `surface` on every event. */
 function currentSurface() {
   return routeFor(location.pathname).name;
@@ -571,7 +575,7 @@ function bindScanForm(id, compact = false) {
   const form = document.querySelector(`#${id}`);
   if (!form) return;
 
-  const requestedTarget = new URLSearchParams(location.search).get("url");
+  const requestedTarget = targetFromSearch(location.search);
   if (requestedTarget) form.elements.url.value = requestedTarget;
 
   let turnstile = null;

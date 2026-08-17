@@ -17,6 +17,7 @@ import {
   scoreCardFileName,
   shareMessage,
   shareTargets,
+  targetFromSearch,
   turnstileFailureMessage,
 } from "./public/app.js";
 
@@ -33,6 +34,8 @@ assert.deepEqual(routeFor("/account"), { name: "account" });
 assert.deepEqual(routeFor("/admin"), { name: "admin" });
 assert.deepEqual(routeFor("/stats"), { name: "stats" });
 assert.deepEqual(routeFor("/stats/"), { name: "stats" });
+assert.equal(targetFromSearch("?url=example.com"), "example.com");
+assert.equal(targetFromSearch(""), "");
 assert.deepEqual(routeFor("/wall-of-fame"), { name: "wall-of-fame" });
 assert.deepEqual(routeFor("/wall-of-fame/"), { name: "wall-of-fame" });
 // The slug is the key in content/vs.json, so a comparison page is added by
@@ -97,6 +100,11 @@ const toolsIndex = readFileSync(new URL("../frontend/tools.html", import.meta.ur
 const sitemap = readFileSync(new URL("../frontend/sitemap.xml", import.meta.url), "utf8");
 assert.match(toolsIndex, /Eighteen checks\. One page each\./);
 assert.match(toolsIndex, /<link rel="canonical" href="https:\/\/radar\.hackthe\.world\/tools">/);
+assert.match(toolsIndex, />5 bonus points →</);
+assert.match(toolsIndex, />Reported →</);
+assert.match(toolsIndex, /href="\/tools\/hsts-checker"/);
+assert.match(toolsIndex, /href="\/tools\/security-txt-checker"/);
+assert.match(toolsIndex, /<a href="\/tools"[^>]*>Checks<\/a>/);
 for (const tool of toolsContent.items) {
   const page = readFileSync(new URL(`../frontend/tools/${tool.slug}.html`, import.meta.url), "utf8");
   assert.match(page, new RegExp(`<h1>${tool.h1.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</h1>`));
@@ -104,7 +112,16 @@ for (const tool of toolsContent.items) {
   assert.match(page, /How Radar tests it/);
   assert.match(page, /How to fix it/);
   assert.match(sitemap, new RegExp(`<loc>https:\/\/radar\\.hackthe\\.world\/tools\/${tool.slug}<\\/loc>`));
+  for (const related of tool.related) assert.match(page, new RegExp(`href="\/tools\/${related}"`));
 }
+const hstsTool = readFileSync(new URL("../frontend/tools/hsts-checker.html", import.meta.url), "utf8");
+const permissionsTool = readFileSync(new URL("../frontend/tools/permissions-policy-checker.html", import.meta.url), "utf8");
+const securityTxtTool = readFileSync(new URL("../frontend/tools/security-txt-checker.html", import.meta.url), "utf8");
+assert.match(hstsTool, /Reads <code>Strict-Transport-Security<\/code>/);
+assert.match(hstsTool, /<code>Strict-Transport-Security<\/code> tells a browser/);
+assert.match(permissionsTool, /This is the one bonus check/);
+assert.match(securityTxtTool, /This check carries no points/);
+assert.match(securityTxtTool, /href="\/wall-of-fame"/);
 
 // --- Score card and sharing ------------------------------------------------
 
