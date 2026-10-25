@@ -1,28 +1,56 @@
 #!/usr/bin/env node
 /**
- * The deploy command Cloudflare Workers Builds runs on this branch.
+ * The deploy command Cloudflare Workers Builds runs.
  *
- * It no longer routes anything. `wrangler.toml` on this branch names one
- * Worker and defines no environments, so every path through this script —
- * every branch, every build, every mistake — lands on that one Worker and
- * cannot reach another.
+ * It exists because `wrangler deploy` does not know what a git branch is. Only
+ * `--env` changes the target, so a single dashboard field cannot express "this
+ * branch goes here and that branch goes there". Put the rule in git instead,
+ * where it can be reviewed and diffed.
  *
- * That is a deliberate reduction. This script used to hold a branch → `--env`
- * table, which meant a build could be pointed at the wrong Worker by getting
- * one string wrong, and a build command that ran `wrangler versions upload`
- * without an env uploaded to whatever the *top-level* name happened to be. On
- * a shared config that top-level name belonged to another Worker, so pushes to
- * this branch quietly stacked versions on it. Splitting the config per branch
- * removed the class of bug; the routing table went with it.
+ *   master        →  wrangler deploy                 production traffic moves
+ *   beta          →  wrangler deploy --env staging   staging traffic moves
+ *   anything else →  wrangler versions upload        a preview URL, no traffic
  *
- * Branch still decides one thing: whether traffic moves at all.
+ * **Production takes no `--env`.** It is the top-level `name` in wrangler.toml,
+ * not an `[env.*]` block. `--env production` would not deploy production — it
+ * would invent `hacktheworld-radar-production`, a Worker with no routes, no D1
+ * and no secrets, and leave the real one serving whatever it served before.
+ *
+ * Both failures this guards against have already happened here:
+ *
+ * 1. **Deploying too much.** On 2026-08-04 the deploy command was a bare
+ *    `npx wrangler deploy`, which reads the top-level `name` in wrangler.toml —
+ *    production — no matter which branch triggered the build. Five pushes shipped
+ *    unreviewed code to real users in forty minutes. Two manual rollbacks.
+ *
+ * 2. **Deploying nothing.** The fix for (1) was to build `master` only. That
+ *    made branch pushes silent: on 2026-08-06 three pushes to `beta` produced no
+ *    staging version at all, and `staging.radar.hackthe.world` served two-day-old
+ *    code while everyone read the green push as "it is on staging now". A branch
+ *    that deploys nowhere is not safe, it is just quiet.
+ *
+ * Fails closed: an unknown or missing branch uploads a version rather than
+ * deploying one. Guessing wrong in that direction costs a preview URL nobody
+ * visits. Guessing wrong in the other direction serves a stranger's scan from
+ * unreviewed code.
  */
 
 import { spawnSync } from 'node:child_process';
 
-/** The branch this Worker's hostname serves. Everything else is a rehearsal. */
-const SERVING_BRANCH = 'beta';
+/**
+ * Which branch moves which environment's traffic, and what to call it.
+ *
+ * `env: null` means the top-level wrangler.toml config — production. Everything
+ * else passes `--env <name>`. A branch absent from this map gets a version
+ * upload and no traffic, deliberately: adding an environment should be an edit
+ * to this table in a reviewed commit, not a dashboard field nobody can diff.
+ */
+const TRAFFIC_BRANCHES = new Map([
+  ['master', { label: 'production', env: null }],
+  ['beta', { label: 'staging', env: 'staging' }],
+]);
 
+/** Set by Workers Builds on every build. Absent when a human runs this. */
 const branch = (process.env.WORKERS_CI_BRANCH ?? '').trim();
 const inWorkersBuilds = process.env.WORKERS_CI === '1' || process.env.WORKERS_CI === 'true';
 
@@ -31,26 +59,34 @@ if (!inWorkersBuilds) {
     [
       'ci-deploy: refusing to run outside Cloudflare Workers Builds.',
       '',
-      "This is the build system's deploy command, not a local one.",
-      'To deploy by hand:  npm run deploy',
+      'This script moves production traffic. It is the build system\'s deploy',
+      'command, not a local one. Production ships by pushing master.',
+      '',
+      'If you genuinely need to deploy a non-production environment by hand:',
+      '  npx wrangler deploy --env staging',
     ].join('\n'),
   );
   process.exit(1);
 }
 
-// A version upload publishes nothing. It builds the code, proves it compiles
-// and bundles, and parks it — traffic keeps flowing to whatever was already
-// deployed. That is the right outcome for a branch nobody agreed to serve.
-const movesTraffic = branch === SERVING_BRANCH;
-const args = movesTraffic ? ['wrangler', 'deploy'] : ['wrangler', 'versions', 'upload'];
+const target = TRAFFIC_BRANCHES.get(branch);
+
+const args = target
+  ? ['wrangler', 'deploy', ...(target.env === null ? [] : ['--env', target.env])]
+  : ['wrangler', 'versions', 'upload'];
 
 console.log(
-  movesTraffic
-    ? `ci-deploy: "${branch}" is this Worker's branch — deploying, traffic will move.`
-    : `ci-deploy: "${branch || '(unknown)'}" is not "${SERVING_BRANCH}" — uploading a version only, no traffic will move.`,
+  target
+    ? `ci-deploy: branch "${branch}" deploys ${target.label} — traffic will move.`
+    : `ci-deploy: branch "${branch || '(unknown)'}" is not a deploy branch — uploading a version only, no traffic will move.`,
 );
 
-console.log('ci-deploy: migrations are not part of a deploy. A branch that adds one needs `npm run db:migrate` run against this environment first.');
+if (target?.env === 'staging') {
+  // Migrations are deliberately not part of a deploy (DECISIONS/0005). Staging
+  // has its own D1, so a branch carrying a migration deploys fine and then 500s
+  // on the missing column. Say so here, where someone is reading build output.
+  console.log('ci-deploy: staging has its own database. If this branch adds a migration, run `npm run db:migrate:staging`.');
+}
 
 const result = spawnSync('npx', args, { stdio: 'inherit', shell: process.platform === 'win32' });
 

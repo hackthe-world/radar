@@ -13,34 +13,29 @@ is all.
 
 ## Bindings
 
-Two Workers. Every row below differs between them, and none of them crosses.
-
-| Binding | Type | Production — `hacktheworld-radar` | Staging — `hacktheworld-radar-staging` |
-|---|---|---|---|
-| `DB` | D1 | `radar-db` (`cfebb7c8-e210-4f1b-95f5-941ef00a0271`) | `radar-db-staging` (`8abd7ad2-8e38-43f5-9191-80d0ae360e69`) |
-| `ASSETS` | Static assets | `./frontend` | `./frontend` |
-| `SELF` | Service binding → **its own** Worker | `hacktheworld-radar` | `hacktheworld-radar-staging` |
-| `EMAIL` | Cloudflare Email Sending | recipient hardcoded to `team@radar.hackthe.world` | not configured — staging must not send mail to a real inbox |
-
-**Neither Worker has a service binding to the other, and neither may acquire
-one.** `SELF` names the Worker it lives on; that is a loop, not a link. A
-production `SELF` pointing at `hacktheworld-radar-staging` is the signature of
-the 2026-08-06 outage — see GOTCHAS.
+| Binding | Type | Production | Staging | Beta |
+|---|---|---|---|---|
+| `DB` | D1 | `radar-db` (`cfebb7c8-e210-4f1b-95f5-941ef00a0271`) | `radar-db-staging` — **not created yet** | `radar-db-beta` — **not created yet** |
+| `ASSETS` | Static assets | `./frontend` | `./frontend` | `./frontend` |
+| `SELF` | Service binding → this same Worker | `hacktheworld-radar` | `hacktheworld-radar-staging` | `hacktheworld-radar-beta` |
+| `EMAIL` | Cloudflare Email Sending | recipient hardcoded to `team@radar.hackthe.world` | not configured — staging must not send mail to a real inbox | not configured |
 
 `SELF` exists for one reason: a Worker cannot fetch its own hostname. The
 subrequest bypasses the Worker and goes to the origin, which on a Workers-only
 domain does not exist, so it returns 522 — and Radar graded that error page.
 Same-host scan requests go through the binding instead.
 
-There is **one** non-production database, `radar-db-staging`, and one Worker
-binds to it. `radar-db-beta` was specified and never created, and the `beta`
-*environment* it belonged to no longer exists — `beta` naming both a git branch
-and a wrangler environment is how staging's config ended up deployed under
-production's name. The branch is called `beta`; the environment it deploys is
-called `staging`; there is no third Worker and no third database.
+Neither staging nor beta can deploy until its database exists and its id
+replaces the placeholder in `wrangler.toml`:
 
 ```bash
+npx wrangler d1 create radar-db-staging
+# paste the id into [[env.staging.d1_databases]] → database_id
 npm run db:migrate:staging
+
+npx wrangler d1 create radar-db-beta
+# paste the id into [[env.beta.d1_databases]] → database_id
+npm run db:migrate:beta
 ```
 
 **Never point a non-production environment at `radar-db`.** Staging exists to be
@@ -160,5 +155,4 @@ Sign-in needs a Clerk development instance. Copy `.dev.vars.example` so
 - [x] Clerk's own bot protection is on (Clerk dashboard → User & Authentication → Attack protection), enabled 2026-08-03. Radar cannot gate Clerk's hosted sign-up; only Clerk can. See `docs/DECISIONS/0008`.
 - [x] Analytics live — migration `0003_analytics.sql` applied, events recording, `/admin` serving. 2026-08-03
 - [x] Set `ADMIN_CLERK_USER_IDS` after native Clerk/Radar account E2E — 2026-08-03
-- [x] `radar-db-staging` created and migrated — 2026-08-04
-- [x] Beta shares `radar-db-staging` rather than owning a database — 2026-08-06. `radar-db-beta` was never created; see `wrangler.toml`.
+- [ ] Create `radar-db-beta` and fill in its id

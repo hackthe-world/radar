@@ -2,7 +2,7 @@
   "name": "hacktheworld-radar",
   "version": "0.1.0",
   "private": true,
-  "description": "Radar — website security scanner. Backend Worker + static frontend, one Cloudflare deploy.",
+  "description": "Radar \u2014 website security scanner. Backend Worker + static frontend, one Cloudflare deploy.",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -17,9 +17,10 @@
     "test:watch": "vitest",
     "validate": "npm run typecheck && node scripts/check-contracts.mjs && node scripts/check-surfaces.mjs && node scripts/check-banned-words.mjs",
     "ci:deploy": "node scripts/ci-deploy.mjs",
-    "deploy": "node scripts/deploy.mjs",
-    "db:migrate": "wrangler d1 migrations apply radar-db-staging --remote",
-    "db:migrate:local": "wrangler d1 migrations apply radar-db-staging --local",
+    "db:migrate": "wrangler d1 migrations apply radar-db --remote",
+    "db:migrate:local": "wrangler d1 migrations apply radar-db --local",
+    "db:migrate:staging": "wrangler d1 migrations apply radar-db-staging --remote --env staging",
+    "db:migrate:beta": "wrangler d1 migrations apply radar-db-beta --remote --env beta",
     "docs:routing": "node scripts/build-routing.mjs",
     "docs:staleness": "node scripts/docs-staleness.mjs",
     "cf-typegen": "wrangler types backend/src/worker-configuration.d.ts",
@@ -31,5 +32,9 @@
     "typescript": "^5.7.3",
     "vitest": "^4.1.0",
     "wrangler": "^4.118.0"
+  },
+  "overrides": {
+    "undici@>=6.0.0 <6.29.1": "6.29.1",
+    "undici@>=7.0.0 <7.30.1": "7.30.1"
   }
 }
