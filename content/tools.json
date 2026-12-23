@@ -1,0 +1,1599 @@
+{
+  "index": {
+    "metaTitle": "Free website security checkers — all 18 Radar checks",
+    "metaDescription": "One free checker for every check Radar runs: HSTS, CSP, cookies, CORS, mixed content, clickjacking and more. Enter a domain, read the finding, copy the fix.",
+    "kicker": "Checks",
+    "title": "Eighteen checks. One page each.",
+    "lead": "A Radar scan runs all eighteen at once and grades the result. These pages take them one at a time: what the check looks at, what a pass and a failure actually mean, and the configuration that fixes it.",
+    "scoringNote": "Twelve checks divide a 100-point base score. Permissions-Policy adds up to 5 points on top, which is why the maximum is 105 and why only a site that clears everything reaches S+. Five checks are reported without points because they describe context rather than a weakness.",
+    "groups": [
+      { "label": "Transport", "caption": "Whether the connection is encrypted, and whether a browser can be talked out of it." },
+      { "label": "Content Security Policy", "caption": "The single largest block of the score: 30 of 100 points." },
+      { "label": "Cookies and access", "caption": "Who receives the data a site hands out." },
+      { "label": "Security headers", "caption": "Instructions that limit what the page is allowed to do." },
+      { "label": "Page integrity", "caption": "What the document itself pulls in, and from where." },
+      { "label": "Public disclosure", "caption": "Reported for context. No points either way." }
+    ]
+  },
+  "shared": {
+    "scanKicker": "Run it",
+    "scanLead": "Radar checks this along with seventeen others and grades the result. No sign in, no install.",
+    "whatItIsHeading": "What this check looks at",
+    "whyHeading": "Why it matters",
+    "howHeading": "How Radar tests it",
+    "bandsHeading": "How it is scored",
+    "bandsLead": "The exact bands the scan engine uses. Radar publishes them because a score you cannot predict is a score you cannot act on.",
+    "fixHeading": "How to fix it",
+    "pitfallsHeading": "Where this goes wrong",
+    "faqHeading": "Questions",
+    "relatedHeading": "Related checks",
+    "bandsColumns": { "status": "Result", "points": "Points", "when": "When" },
+    "informationalNote": "This check carries no points. It is reported because it changes how you read the rest of the report, not because it is a weakness on its own.",
+    "bonusNote": "This is the one bonus check. Its 5 points sit above the 100-point base, so it is the difference between a perfect base score and S+.",
+    "honestyNote": "Radar reads what your site tells anyone who asks for it: response headers, cookie flags, the HTML of one page and a small set of public paths. It does not log in, submit forms, or test your application logic. A pass here means this specific configuration was correct at the moment of the scan.",
+    "closingKicker": "Every check at once",
+    "closingTitle": "One scan covers all eighteen.",
+    "closingLead": "Checking one header tells you about one header. A scan grades the whole surface and shows you which gap is actually costing you."
+  },
+  "items": [
+    {
+      "slug": "https-checker",
+      "checkId": "https_enabled",
+      "toolName": "HTTPS Checker",
+      "category": "transport",
+      "categoryLabel": "Transport",
+      "scoring": { "kind": "base", "points": 5 },
+      "headerName": null,
+      "metaTitle": "HTTPS Checker — test whether your site answers over HTTPS",
+      "metaDescription": "Free HTTPS checker. Confirms your domain completes an HTTPS request with a certificate a browser will accept, and shows what fails when it does not.",
+      "h1": "Does your site answer over HTTPS?",
+      "lead": "The check everything else depends on. If a request over HTTPS does not complete, no header you send afterwards matters, because the connection carrying it was never private.",
+      "whatItIs": [
+        "Radar requests your homepage over `https://` and waits for a response. Completing that request means two things at once: the host is listening on port 443, and it presented a certificate the client was willing to accept — the right name, inside its validity window, chained to a trusted root.",
+      "This is the first check in the report and the one with the widest effect on the rest of it. Several other checks are deliberately gated on it: cookie flags, mixed content and redirect-chain safety all refuse to award points when Radar never got an HTTPS response, because absence of evidence is not a pass."
+      ],
+      "whyItMatters": [
+        "Without HTTPS, every request and response travels as readable text across every network between your visitor and your server. Anyone positioned on that path — a shared access point, a compromised router, an internet provider — can read what is sent and change what comes back. Changing it is the serious half: injected script in a page runs with the full authority of your origin.",
+        "A certificate that fails validation is not a lesser version of this. Browsers show an interstitial the visitor has to click through, which trains people to click through the exact warning that is meant to stop them, and most simply leave."
+      ],
+      "howRadarTests": [
+        "Radar sends a single GET to `https://yourdomain/` and follows up to five redirects. The check passes if a final response arrives. Radar reports the URL it actually ended on, which is often not the one you entered — a `www` or trailing-slash rule usually moved it.",
+        "If the request fails, the report names the reason it saw: the connection was refused, the name did not resolve, the handshake failed, or the certificate was rejected. Radar accepts the same roots a browser does, so a certificate that fails here fails for your visitors too."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Pass", "points": "5 / 5", "when": "An HTTPS request completed and the certificate was accepted." },
+        { "status": "fail", "label": "Fail", "points": "0 / 5", "when": "The HTTPS request could not be completed at all — refused, unresolved, handshake failure or a rejected certificate." }
+      ],
+      "fix": {
+        "lead": "Certificates are free and automated. The work is in making sure every name your visitors use is covered, including the one you forget.",
+        "snippets": [
+          {
+            "label": "Cloudflare",
+            "lang": "text",
+            "code": "SSL/TLS → Overview → set encryption mode to Full (strict)\nSSL/TLS → Edge Certificates → Always Use HTTPS: On\n\nFull (strict) matters: Flexible encrypts the visitor-to-Cloudflare\nhop and leaves Cloudflare-to-origin in plain text."
+          },
+          {
+            "label": "nginx + certbot",
+            "lang": "bash",
+            "code": "sudo certbot --nginx -d example.com -d www.example.com\n\n# certbot writes the listener and installs a renewal timer.\n# Verify the timer, because an expired certificate is the most\n# common way this check starts failing on a site that passed:\nsystemctl list-timers | grep certbot"
+          },
+          {
+            "label": "Verify by hand",
+            "lang": "bash",
+            "code": "# Names on the certificate, and its expiry:\necho | openssl s_client -connect example.com:443 -servername example.com 2>/dev/null \\\n  | openssl x509 -noout -subject -ext subjectAltName -dates"
+          }
+        ],
+        "notes": [
+          "Cover both the apex and `www`, even if you only advertise one. Visitors type the other.",
+          "A wildcard covers `*.example.com` but not `example.com` itself. List the apex separately."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "The certificate covers the wrong name",
+          "body": "A certificate for `www.example.com` served on `example.com` fails validation just as hard as no certificate at all. The connection is encrypted; the browser still refuses it, because it cannot prove who it is talking to."
+        },
+        {
+          "title": "It passed last month",
+          "body": "Certificates expire, usually on a 90-day cycle. This check going from pass to fail with no deployment in between almost always means a renewal hook stopped running."
+        },
+        {
+          "title": "HTTPS works but the padlock is missing",
+          "body": "That is a different check. The connection is fine and something inside the page is loading over plain HTTP — see the mixed-content checker."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Does Radar check my TLS version or cipher suites?",
+          "answer": "No. This check confirms an HTTPS request completed with an acceptable certificate. Protocol versions, cipher suites and certificate chain details are not part of the current engine, and the report does not imply they were reviewed."
+        },
+        {
+          "question": "My site is HTTPS-only. Why is this only worth 5 points?",
+          "answer": "Because it is the floor, not the ceiling. HTTPS being available earns 5. Making sure a browser cannot be talked out of using it is worth another 20 across the HTTP redirect, redirect-chain and HSTS checks."
+        },
+        {
+          "question": "Radar says my site is unreachable but it loads in my browser.",
+          "answer": "Usually bot protection. A challenge page served to Radar is a real response your visitors' tooling also sees, so the report describes what came back rather than pretending it saw your site. A report with no grade is not an F — Radar makes no claim when it never saw the page."
+        }
+      ],
+      "related": ["http-to-https-redirect-checker", "hsts-checker", "mixed-content-checker"]
+    },
+    {
+      "slug": "http-to-https-redirect-checker",
+      "checkId": "http_to_https",
+      "toolName": "HTTP to HTTPS Redirect Checker",
+      "category": "transport",
+      "categoryLabel": "Transport",
+      "scoring": { "kind": "base", "points": 5 },
+      "headerName": null,
+      "metaTitle": "HTTP to HTTPS Redirect Checker — test your plain-HTTP redirect",
+      "metaDescription": "Free checker for the http:// to https:// redirect. Confirms plain HTTP is redirected permanently rather than served, and shows the status code your server returns.",
+      "h1": "Does plain HTTP redirect to HTTPS?",
+      "lead": "Having a certificate is not the same as using it. This check asks what happens to the visitor who types your domain without a scheme, which is nearly all of them.",
+      "whatItIs": [
+        "Radar probes `http://yourdomain/` on port 80 and looks only at the first response. What it wants is a permanent redirect — 301 or 308 — pointing at the `https://` equivalent.",
+        "The distinction between permanent and temporary is the whole point. A 301 or 308 tells the browser to stop asking; it will rewrite the address itself on future visits, without a round trip over plain HTTP. A 302 or 307 says \"just this once\", so every new session starts with one unprotected request."
+      ],
+      "whyItMatters": [
+        "Almost nobody types `https://`. They type a domain, or follow an old link, or use a bookmark made years ago. Every one of those starts as a plain HTTP request, and that request carries the full URL, any cookie without the Secure flag, and the visitor's intent, in readable text.",
+        "It is also the window an attacker on the network path actually uses. Intercept that first unencrypted request and you can keep the visitor on HTTP for the whole session, proxying your site while reading everything. The redirect is what closes the window, and HSTS is what removes it entirely."
+      ],
+      "howRadarTests": [
+        "One request to `http://yourdomain/`, without following the redirect. Radar records the status code and the `Location` header exactly as they came back, and both appear in the report as evidence.",
+        "If nothing answers on port 80 at all, Radar marks the check not applicable and awards full marks. A port that is closed cannot be downgraded, so refusing the connection is a legitimate way to pass this check — and Radar says so rather than reporting a failure it cannot justify."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Pass", "points": "5 / 5", "when": "A 301 or 308 redirect to the HTTPS equivalent." },
+        { "status": "pass", "label": "Not applicable", "points": "5 / 5", "when": "Nothing answered on port 80, so there is no plain-HTTP surface to downgrade." },
+        { "status": "warn", "label": "Warning", "points": "3 / 5", "when": "The redirect works but is temporary — 302 or 307 — so browsers will not remember it." },
+        { "status": "fail", "label": "Fail", "points": "0 / 5", "when": "Plain HTTP served content, returned no redirect, or redirected somewhere other than HTTPS." }
+      ],
+      "fix": {
+        "lead": "One rule, at the edge if you have one. Redirect to the HTTPS version of the same path so a shared deep link still lands where it was pointing.",
+        "snippets": [
+          {
+            "label": "Cloudflare",
+            "lang": "text",
+            "code": "SSL/TLS → Edge Certificates → Always Use HTTPS: On\n\nThis issues a 301 at the edge, before the request reaches\nyour origin. Nothing to deploy."
+          },
+          {
+            "label": "nginx",
+            "lang": "nginx",
+            "code": "server {\n    listen 80;\n    listen [::]:80;\n    server_name example.com www.example.com;\n\n    # 301, and $request_uri keeps the path and query intact.\n    return 301 https://$host$request_uri;\n}"
+          },
+          {
+            "label": "Apache",
+            "lang": "apache",
+            "code": "<VirtualHost *:80>\n    ServerName example.com\n    ServerAlias www.example.com\n\n    RewriteEngine On\n    RewriteCond %{HTTPS} off\n    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]\n</VirtualHost>"
+          },
+          {
+            "label": "Cloudflare Worker",
+            "lang": "javascript",
+            "code": "export default {\n  fetch(request) {\n    const url = new URL(request.url);\n    if (url.protocol === \"http:\") {\n      url.protocol = \"https:\";\n      return Response.redirect(url.toString(), 301);\n    }\n    return handle(request);\n  },\n};"
+          }
+        ],
+        "notes": [
+          "Redirect to the same path, not to your homepage. Sending every HTTP request to `/` silently breaks every link anyone ever shared.",
+          "One hop. Redirecting HTTP to HTTPS and then HTTPS to `www` costs a point on the redirect-chain check."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "302 by default",
+          "body": "Most frameworks and quite a few tutorials issue a temporary redirect unless told otherwise. It looks identical in a browser and gives up most of the benefit, because nothing is cached and every session pays the plain-HTTP round trip again."
+        },
+        {
+          "title": "The redirect drops the path",
+          "body": "`return 301 https://$host;` without `$request_uri` sends every deep link to your homepage. The check still passes and your search results quietly stop working."
+        },
+        {
+          "title": "Only the apex redirects",
+          "body": "Test `http://www.` separately. A rule scoped to one `server_name` leaves the other name serving plain HTTP."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Why not just close port 80?",
+          "answer": "That is a valid pass and Radar scores it as one. The trade-off is that a visitor arriving over HTTP gets a connection error instead of your site, with nothing explaining why. A redirect is friendlier; a closed port is stricter."
+        },
+        {
+          "question": "Is 308 as good as 301?",
+          "answer": "For this check, yes — both are permanent and both score full marks. 308 additionally preserves the request method, which only matters if you are redirecting POSTs."
+        },
+        {
+          "question": "I have this redirect. Do I still need HSTS?",
+          "answer": "Yes. The redirect only helps after the plain-HTTP request has already been sent. HSTS stops the browser from sending it in the first place, which is a stronger guarantee and a separate 10 points."
+        }
+      ],
+      "related": ["hsts-checker", "redirect-chain-checker", "https-checker"]
+    },
+    {
+      "slug": "redirect-chain-checker",
+      "checkId": "redirect_chain",
+      "toolName": "Redirect Chain Checker",
+      "category": "transport",
+      "categoryLabel": "Transport",
+      "scoring": { "kind": "base", "points": 5 },
+      "headerName": null,
+      "metaTitle": "Redirect Chain Checker — trace every hop and find HTTPS downgrades",
+      "metaDescription": "Free redirect chain checker. Traces every hop from the URL you enter to the final response, flagging HTTPS-to-HTTP downgrades, loops and chains that never resolve.",
+      "h1": "Where does your URL actually end up?",
+      "lead": "Most domains redirect at least once, and most owners have never seen the full path. Every hop is a chance to lose a header, drop a cookie, or step off HTTPS.",
+      "whatItIs": [
+        "Radar follows the redirects from the URL you entered to the final response and records each hop: its status code, its URL and the `Location` it pointed at. The whole chain appears in the report as evidence, in order.",
+        "Then it judges the shape. A chain that resolves in one hop or none is correct. A chain that drops to plain HTTP anywhere along the way, loops back on itself, or is still redirecting after five hops fails outright — those are different problems and the report names which one it saw."
+      ],
+      "whyItMatters": [
+        "A downgrade is the serious case. If the chain goes `http://` → `https://` → `http://www` → `https://www`, the middle hop hands the whole request to the network no matter how carefully it started. Every protection you added applies to the last response and none of them applied to that one.",
+        "Length is the quieter cost. Response headers, `Set-Cookie` values and HSTS are attached per response, so a header sent on hop two does nothing if hop three replaces it. Redirect chains are also where link equity and referrer information go missing, and each extra hop is a full round trip on a mobile connection."
+      ],
+      "howRadarTests": [
+        "Radar follows up to five redirects, then stops. It detects three specific failure shapes: a hop whose scheme drops from HTTPS to HTTP, a URL that appears twice in the same chain, and a chain that has not resolved by the fifth hop.",
+        "Hops are counted as responses after the first, so a site answering directly is zero hops and a single redirect is one. Both are a pass. If Radar never reached a final response at all, the check reports that rather than grading a chain it did not finish."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Pass", "points": "5 / 5", "when": "No redirects, or exactly one." },
+        { "status": "warn", "label": "Warning", "points": "3 / 5", "when": "Two or three hops before the chain resolves." },
+        { "status": "warn", "label": "Warning", "points": "1 / 5", "when": "Four or five hops." },
+        { "status": "fail", "label": "Fail", "points": "0 / 5", "when": "The chain drops from HTTPS to HTTP at any point." },
+        { "status": "fail", "label": "Fail", "points": "0 / 5", "when": "The chain loops back to a URL it already visited, or was still redirecting after five hops." }
+      ],
+      "fix": {
+        "lead": "Decide on one canonical host and scheme, then get there in a single hop from anywhere. The common mistake is chaining two correct rules instead of combining them.",
+        "snippets": [
+          {
+            "label": "nginx — one hop from anywhere",
+            "lang": "nginx",
+            "code": "# Everything that is not the canonical host+scheme, redirected once.\nserver {\n    listen 80;\n    listen 443 ssl;\n    server_name www.example.com example.com;\n\n    # Only the canonical combination is served.\n    if ($host = www.example.com) { set $wrong 1; }\n    return 301 https://example.com$request_uri;\n}\n\nserver {\n    listen 443 ssl;\n    server_name example.com;\n    # ... the real site ...\n}"
+          },
+          {
+            "label": "Trace it yourself",
+            "lang": "bash",
+            "code": "curl -sSL -o /dev/null -w '%{http_code} %{url_effective}\\n' \\\n  --write-out '%{redirect_url}\\n' http://example.com\n\n# Every hop, in order:\ncurl -sIL http://example.com | grep -Ei '^(HTTP/|location:)'"
+          },
+          {
+            "label": "Cloudflare",
+            "lang": "text",
+            "code": "Rules → Redirect Rules → single rule:\n  When  hostname equals www.example.com\n  Then  Dynamic redirect to concat(\"https://example.com\", http.request.uri.path)\n        Status 301, preserve query string\n\nKeep \"Always Use HTTPS\" on as well — the edge collapses\nboth into one response rather than chaining them."
+          }
+        ],
+        "notes": [
+          "Test all four entry points: `http://`, `https://`, `http://www.` and `https://www.`. Each should reach the final URL in at most one hop.",
+          "A trailing-slash rule fighting a `www` rule is the usual cause of a loop. Fix the order, not the symptom."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "Two correct rules, chained",
+          "body": "\"Always use HTTPS\" plus \"redirect www to apex\" is two rules that each work and together produce a two-hop chain. Combine them into one rule that goes straight to the canonical HTTPS URL."
+        },
+        {
+          "title": "The loop only happens for one path",
+          "body": "Chains that resolve for `/` and loop for `/about/` are common when a slash-normalising rule runs after a canonicalising one. Radar probes the homepage, so this can pass while real pages loop."
+        },
+        {
+          "title": "HSTS on the wrong response",
+          "body": "A `Strict-Transport-Security` header on a redirect response is not useless, but the one that counts is on the final page. Send it everywhere."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Why is five hops the limit?",
+          "answer": "It is well past any legitimate chain and short enough that a misconfigured loop does not tie up a scan. Browsers allow more, but a site needing four hops has a configuration problem regardless of what the browser tolerates."
+        },
+        {
+          "question": "Is one redirect really fine?",
+          "answer": "Yes, full marks. Redirecting `www` to the apex — or the reverse — is normal and correct. The check is about chains, not about having a canonical host."
+        },
+        {
+          "question": "Does this affect my SEO?",
+          "answer": "Radar does not grade SEO, so nothing in the report speaks to it. What the check does show is the hop list, and a chain that loses headers or drops to HTTP is a problem on its own terms."
+        }
+      ],
+      "related": ["http-to-https-redirect-checker", "hsts-checker", "https-checker"]
+    },
+    {
+      "slug": "hsts-checker",
+      "checkId": "hsts",
+      "toolName": "HSTS Checker",
+      "category": "transport",
+      "categoryLabel": "Transport",
+      "scoring": { "kind": "base", "points": 10 },
+      "headerName": "Strict-Transport-Security",
+      "metaTitle": "HSTS Checker — test your Strict-Transport-Security header",
+      "metaDescription": "Free HSTS checker. Reads your Strict-Transport-Security header and scores max-age, includeSubDomains and preload against the values browsers actually act on.",
+      "h1": "Is your Strict-Transport-Security header doing its job?",
+      "lead": "A redirect fixes the plain-HTTP request after it has been sent. HSTS stops the browser from sending it at all — which is why it is worth twice as much.",
+      "whatItIs": [
+        "`Strict-Transport-Security` tells a browser to refuse plain HTTP for your domain for a stated period. Once a browser has seen the header, it rewrites `http://` to `https://` internally, before any request leaves the machine, and it will not let the visitor click through a certificate warning.",
+        "Three parts carry the weight. `max-age` sets how long the instruction lasts, in seconds. `includeSubDomains` extends it to every name under yours. `preload` marks the domain as a candidate for the list browsers ship with, which is what protects the very first visit — the one where the browser has never seen your header before."
+      ],
+      "whyItMatters": [
+        "The gap HSTS closes is small and it is the one that gets used. A visitor arrives over HTTP, your server redirects, and everything after that is encrypted. An attacker on the network path answers that first request instead of your server, keeps the visitor on HTTP, and proxies your site while reading and rewriting it. This is a well-understood attack with well-understood tooling.",
+        "HSTS also removes the click-through. Without it, a certificate warning is a dialog the visitor can dismiss; with it, the browser refuses the connection outright and there is no button to press. That turns a social-engineering problem into a technical one."
+      ],
+      "howRadarTests": [
+        "Radar reads the `Strict-Transport-Security` header from the final HTTPS response and parses it the way a browser does: `max-age` as an integer, then the presence of `includeSubDomains` and `preload`.",
+        "Scoring is additive. A `max-age` of six months or more earns 8 points; a day or more earns 5; anything above zero earns 2. On top of that, `includeSubDomains` adds a point and `preload` adds a point, capped at 10. A header with no usable `max-age` scores zero, because browsers discard it — present but ignored is the same as absent, and the report says so."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Pass", "points": "9–10 / 10", "when": "max-age of six months or more, plus includeSubDomains and preload." },
+        { "status": "warn", "label": "Warning", "points": "5–8 / 10", "when": "A usable max-age, but short of a year or missing includeSubDomains or preload. The report lists which." },
+        { "status": "warn", "label": "Warning", "points": "2–4 / 10", "when": "max-age is set but under a day, which barely outlasts the session." },
+        { "status": "fail", "label": "Fail", "points": "0 / 10", "when": "No header at all, or a header whose max-age is zero or unparseable." }
+      ],
+      "fix": {
+        "lead": "Send one header on every HTTPS response. Read the warning below before adding `includeSubDomains` or `preload` — this is the one header on this list that is genuinely difficult to withdraw.",
+        "snippets": [
+          {
+            "label": "The target value",
+            "lang": "http",
+            "code": "Strict-Transport-Security: max-age=31536000; includeSubDomains; preload\n\n# 31536000 = one year. This is the value that scores 10/10,\n# and the minimum hstspreload.org will accept."
+          },
+          {
+            "label": "nginx",
+            "lang": "nginx",
+            "code": "# In the HTTPS server block. `always` matters: without it the\n# header is skipped on error responses.\nadd_header Strict-Transport-Security \"max-age=31536000; includeSubDomains; preload\" always;\n\n# Never send HSTS over plain HTTP — browsers ignore it there\n# and it suggests the redirect is doing less than you think."
+          },
+          {
+            "label": "Apache",
+            "lang": "apache",
+            "code": "<IfModule mod_headers.c>\n    Header always set Strict-Transport-Security \"max-age=31536000; includeSubDomains; preload\"\n</IfModule>"
+          },
+          {
+            "label": "Cloudflare",
+            "lang": "text",
+            "code": "SSL/TLS → Edge Certificates → HTTP Strict Transport Security:\n  Enable HSTS:            On\n  Max-Age:                12 months\n  Apply to subdomains:    On   ← only if every subdomain is HTTPS\n  Preload:                On\n  No-Sniff:               On"
+          }
+        ],
+        "notes": [
+          "Roll `max-age` up in stages if you are unsure: 300, then a day, then a week, then a year. Each step is easy to reverse; the last one is not.",
+          "Submit to `hstspreload.org` only after a year at `max-age=31536000; includeSubDomains; preload` with no surprises. Removal from the preload list takes months."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "includeSubDomains breaks an internal host",
+          "body": "It applies to every name under your domain, including the legacy admin panel on HTTP, the staging box with a self-signed certificate, and the office device nobody documented. Enumerate your subdomains before enabling it. A browser that has cached the instruction will not connect to any of them, and there is no override."
+        },
+        {
+          "title": "preload is close to permanent",
+          "body": "The preload list ships inside browser binaries. Getting on takes weeks; getting off takes months and only reaches users who update. Treat it as a commitment to HTTPS-only for the whole domain tree, indefinitely."
+        },
+        {
+          "title": "max-age=0 as a rollback",
+          "body": "Setting zero is the correct way to withdraw HSTS, but it only reaches browsers that come back and successfully connect over HTTPS. Anything already refusing to connect will not see it."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Why does six months earn 8 rather than 10?",
+          "answer": "Because the remaining two points are `includeSubDomains` and `preload`, and both are decisions with real consequences. Radar scores the header a browser would act on most strongly, while making the trade-off visible rather than pretending it is free."
+        },
+        {
+          "question": "Can HSTS lock visitors out of my site?",
+          "answer": "Yes, and that is the honest answer. If your certificate expires or a subdomain covered by `includeSubDomains` cannot serve HTTPS, affected browsers refuse the connection with no click-through. This is the header to stage carefully."
+        },
+        {
+          "question": "Do I need HSTS if I already redirect HTTP to HTTPS?",
+          "answer": "They cover different moments. The redirect responds to a plain-HTTP request; HSTS prevents one. Radar scores them separately — 5 points for the redirect, 10 for HSTS — because a site with only the redirect still exposes that first request."
+        }
+      ],
+      "related": ["http-to-https-redirect-checker", "https-checker", "redirect-chain-checker"]
+    },
+    {
+      "slug": "csp-checker",
+      "checkId": "csp_present",
+      "toolName": "CSP Checker",
+      "category": "csp",
+      "categoryLabel": "Content Security Policy",
+      "scoring": { "kind": "base", "points": 20 },
+      "headerName": "Content-Security-Policy",
+      "metaTitle": "CSP Checker — test whether your Content-Security-Policy is enforced",
+      "metaDescription": "Free Content-Security-Policy checker. Confirms a CSP is set as an enforced response header rather than report-only or a meta tag, and shows the policy Radar read.",
+      "h1": "Do you have an enforced Content Security Policy?",
+      "lead": "Twenty points, the largest single item in the score. A CSP is the difference between a cross-site scripting bug and a cross-site scripting incident.",
+      "whatItIs": [
+        "A Content Security Policy is a list of rules telling the browser which sources the page may load script, styles, frames and other resources from, and which it must refuse. It is enforced by the browser, on every page load, regardless of what your application code does.",
+        "This check asks one question: is a policy actually being enforced? It separates three states that look similar and behave nothing alike — an enforced `Content-Security-Policy` header, a `Content-Security-Policy-Report-Only` header that records violations and blocks none of them, and a policy delivered by `<meta http-equiv>` inside the HTML."
+      ],
+      "whyItMatters": [
+        "Every other defence against injected script tries to stop the injection. A CSP assumes the injection succeeded and asks what the injected code can then do. With `script-src 'self'` and a nonce, an attacker who gets a `<script>` tag into your page has achieved nothing, because the browser will not run it.",
+        "That is why this is worth more than any other single check. Input validation, templating and escaping are all things you have to get right everywhere, every time. A CSP is one header that holds when one of them is missed."
+      ],
+      "howRadarTests": [
+        "Radar looks for a `Content-Security-Policy` response header first. If there is none, it looks for a policy in a `<meta http-equiv=\"content-security-policy\">` tag in the HTML. If neither exists, it checks whether a report-only header is present so the report can distinguish \"nothing\" from \"nothing enforced yet\".",
+        "Full marks require an enforced header. A meta-tag policy scores 15 of 20 — it is real protection, but it cannot use `frame-ancestors` or `report-uri`, and it only applies to markup the parser reaches after the tag. A report-only policy alone scores zero, because it blocks nothing today.",
+        "The contents of the policy are graded separately by the CSP strength check. This one is about delivery."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Pass", "points": "20 / 20", "when": "An enforced Content-Security-Policy response header is set." },
+        { "status": "warn", "label": "Warning", "points": "15 / 20", "when": "A policy is set, but through a meta tag rather than a response header." },
+        { "status": "fail", "label": "Fail", "points": "0 / 20", "when": "No enforced policy — either nothing at all, or report-only." }
+      ],
+      "fix": {
+        "lead": "Deploy in report-only first. A policy written blind will break something, and report-only tells you what without taking the site down.",
+        "snippets": [
+          {
+            "label": "Step 1 — observe",
+            "lang": "http",
+            "code": "Content-Security-Policy-Report-Only: default-src 'self'; object-src 'none'; base-uri 'self'; report-uri /csp-report\n\n# Blocks nothing. Collect reports for a week of real traffic,\n# including the pages you never visit yourself."
+          },
+          {
+            "label": "Step 2 — enforce",
+            "lang": "http",
+            "code": "Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-{RANDOM}'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'\n\n# Same header name, minus -Report-Only. Nothing else changes."
+          },
+          {
+            "label": "nginx",
+            "lang": "nginx",
+            "code": "add_header Content-Security-Policy \"default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'\" always;"
+          },
+          {
+            "label": "Cloudflare Worker",
+            "lang": "javascript",
+            "code": "const response = await fetch(request);\nconst headers = new Headers(response.headers);\nheaders.set(\n  \"Content-Security-Policy\",\n  \"default-src 'self'; object-src 'none'; base-uri 'self'\",\n);\nreturn new Response(response.body, { ...response, headers });"
+          }
+        ],
+        "notes": [
+          "A nonce must be a fresh random value per response and must appear on every inline `<script>` you intend to keep. Reusing one across responses removes the point of it.",
+          "Keep the report-only header alongside the enforced one when you are testing a stricter policy. Two headers, two policies, both evaluated."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "Report-only, forever",
+          "body": "The most common CSP state on the web is a report-only policy someone deployed, meant to enforce, and never came back to. It costs all 20 points and blocks nothing. Radar reports it separately from having no policy so you can tell which situation you are in."
+        },
+        {
+          "title": "The meta tag was the easy option",
+          "body": "It works, and it is worth 15. It also cannot carry `frame-ancestors`, which means the clickjacking check has to fall back to `X-Frame-Options`, and anything the parser met before the tag was never covered."
+        },
+        {
+          "title": "Two policies, unintentionally",
+          "body": "When both a header and a meta tag are present, browsers enforce the intersection — both must allow a resource. Radar reads the header when there is one, so a stricter forgotten meta tag can break things the report shows as allowed."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Where do I start if I have no policy at all?",
+          "answer": "`default-src 'self'; object-src 'none'; base-uri 'self'`, sent report-only. Those three directives are the backbone, and the report-only mode means you find out what breaks before your visitors do."
+        },
+        {
+          "question": "Does a report-only policy get any credit?",
+          "answer": "No points, but the report says explicitly that you have one rather than lumping you in with sites that have nothing. The distinction is worth making — you are one header rename from 20 points."
+        },
+        {
+          "question": "Radar's own site scores full marks here. What policy does it send?",
+          "answer": "An enforced header with no `unsafe-inline` on `script-src`, which is why the homepage ships its page content as a JSON data block rather than an inline script. The scanner grades Radar the same way it grades everyone, and the site was rebuilt to pass."
+        }
+      ],
+      "related": ["csp-strength-checker", "clickjacking-checker", "x-xss-protection-checker"]
+    },
+    {
+      "slug": "csp-strength-checker",
+      "checkId": "csp_strength",
+      "toolName": "CSP Strength Analyzer",
+      "category": "csp",
+      "categoryLabel": "Content Security Policy",
+      "scoring": { "kind": "base", "points": 10 },
+      "headerName": "Content-Security-Policy",
+      "metaTitle": "CSP Strength Analyzer — find the directives weakening your policy",
+      "metaDescription": "Free CSP strength analyzer. Scores your Content-Security-Policy by subtraction, naming every unsafe source, wildcard and missing directive with the penalty it carries.",
+      "h1": "How much is your CSP actually blocking?",
+      "lead": "Having a policy earns 20 points. Whether it stops anything is a separate 10 — and a policy with `'unsafe-inline'` on script-src loses most of them.",
+      "whatItIs": [
+        "This check reads the policy you are already sending and scores it by subtraction from 10. Every weakness it finds carries a published penalty, and the report names each one with the directive it came from.",
+        "The rules it looks for, in order of cost: `'unsafe-inline'` on `script-src` without a nonce or hash costs 4; no `script-src` or `default-src` at all costs 3; `'unsafe-eval'` costs 3; a wildcard script source without `'strict-dynamic'` costs 3; `data:` in `script-src` costs 2; a plain-`http://` script source costs 2; a wildcard `style-src` costs 1; `object-src` not set to `'none'` costs 1; and a missing `base-uri` costs 1."
+      ],
+      "whyItMatters": [
+        "`'unsafe-inline'` on `script-src` is the single most expensive item because it removes the protection the policy exists to provide. Injected script arrives inline; a policy that allows inline script allows it. The rest of the directive list is decoration at that point.",
+        "The smaller penalties close bypasses rather than holes. Without `base-uri`, an injected `<base>` tag rewrites where every relative script URL resolves to, which routes your own allowed scripts to an attacker's host. Without `object-src 'none'`, plugin content stays loadable. `data:` in `script-src` lets script be smuggled as a URI. Each is a known way around an otherwise reasonable policy."
+      ],
+      "howRadarTests": [
+        "Radar parses the policy into directives, resolving `default-src` fallbacks the way the spec does, so a policy that only sets `default-src 'self'` is evaluated as if `script-src` inherited it.",
+        "One deliberate exception: `'unsafe-inline'` is not penalised when the same source list also carries a nonce or a hash. Browsers that understand nonces ignore `'unsafe-inline'` entirely, so that combination is the documented backwards-compatibility pattern, not a mistake. `'strict-dynamic'` similarly excuses a wildcard host source, because it makes host allowlisting inoperative in browsers that support it.",
+        "The status depends on severity, not just the total: any single weakness penalised 3 or more makes it a failure, otherwise it is a warning."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Pass", "points": "10 / 10", "when": "No unsafe sources, no wildcards on script or style, object-src 'none' and base-uri set." },
+        { "status": "warn", "label": "Warning", "points": "varies", "when": "Only minor weaknesses found — nothing carrying a penalty of 3 or more." },
+        { "status": "fail", "label": "Fail", "points": "varies", "when": "At least one weakness penalised 3 or more: 'unsafe-inline' on script-src, 'unsafe-eval', a wildcard script source, or no script-src at all." },
+        { "status": "fail", "label": "Fail", "points": "0 / 10", "when": "There is no policy to evaluate." }
+      ],
+      "fix": {
+        "lead": "Removing `'unsafe-inline'` from `script-src` is the whole job. Everything else on the list is a one-line addition.",
+        "snippets": [
+          {
+            "label": "A policy that scores 10/10",
+            "lang": "http",
+            "code": "Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-{RANDOM}'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+          },
+          {
+            "label": "Replacing inline script with a nonce",
+            "lang": "html",
+            "code": "<!-- Before: needs 'unsafe-inline', costs 4 points -->\n<script>startApp({ user: 42 });</script>\n\n<!-- After: the nonce matches the header on this response only -->\n<script nonce=\"{RANDOM}\">startApp({ user: 42 });</script>\n\n<!-- Or move the data out of script entirely, which needs no nonce:\n     a JSON block is never executed, so a strict policy allows it. -->\n<script id=\"config\" type=\"application/json\">{\"user\":42}</script>"
+          },
+          {
+            "label": "The three cheap points",
+            "lang": "http",
+            "code": "object-src 'none';    # +1 — nothing legitimate needs plugins\nbase-uri 'self';      # +1 — blocks injected <base> redirection\nstyle-src 'self';     # +1 if you currently use a wildcard\n\n# Note: 'unsafe-inline' on style-src is not penalised by Radar.\n# Inline styles cannot execute code."
+          }
+        ],
+        "notes": [
+          "If you cannot remove every inline script at once, add a nonce anyway. Once a nonce is present, the `'unsafe-inline'` penalty stops applying, because nonce-aware browsers ignore that keyword.",
+          "`'strict-dynamic'` is the practical answer for sites with many third-party scripts: allowed scripts can load further scripts, and host allowlists stop mattering."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "A long allowlist that ends in a wildcard",
+          "body": "Twelve carefully chosen hosts plus `https:` is the same as `https:`. Radar penalises the wildcard by 3 and the twelve hosts count for nothing."
+        },
+        {
+          "title": "A nonce that is not random",
+          "body": "A nonce reused across responses, or worse hardcoded, can be read from any cached copy of the page and included in injected script. Generate it per response."
+        },
+        {
+          "title": "'unsafe-eval' added for one library",
+          "body": "It costs 3 points and it re-enables `eval`, `new Function` and string timers for injected code as well as for the library. Most libraries that needed it have a build-time option that does not."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Why is 'unsafe-inline' on style-src not penalised?",
+          "answer": "Because inline styles cannot execute code. It is a real hardening step against some data-exfiltration techniques, but it is not in the same class as script execution, and penalising it would push sites toward policies that break for no security gain."
+        },
+        {
+          "question": "My policy has one weakness but I lost 4 points and got a Fail.",
+          "answer": "That will be `'unsafe-inline'` on `script-src`. It is the most expensive single item and it is severe enough on its own to make the check a failure, because it removes the protection the rest of the policy is built around."
+        },
+        {
+          "question": "Can I see the exact weaknesses on my own site?",
+          "answer": "Yes — each one appears as evidence on the finding, labelled with the directive it came from and the reason it was penalised. Run a scan and open the CSP strength finding."
+        }
+      ],
+      "related": ["csp-checker", "clickjacking-checker", "subresource-integrity-checker"]
+    },
+    {
+      "slug": "cookie-security-checker",
+      "checkId": "cookies",
+      "toolName": "Cookie Security Checker",
+      "category": "cookies",
+      "categoryLabel": "Cookies and access",
+      "scoring": { "kind": "base", "points": 15 },
+      "headerName": "Set-Cookie",
+      "metaTitle": "Cookie Security Checker — test Secure, HttpOnly and SameSite flags",
+      "metaDescription": "Free cookie security checker. Reads every Set-Cookie header on your homepage and reports which cookies are missing Secure, HttpOnly or SameSite.",
+      "h1": "Are your cookies carrying the flags that protect them?",
+      "lead": "Fifteen points, divided evenly across the three flags that matter. Each one closes a different way a cookie leaves the browser it was meant for.",
+      "whatItIs": [
+        "Radar reads every `Set-Cookie` header your homepage returns and checks three attributes on each: `Secure`, which stops the cookie being sent over plain HTTP; `HttpOnly`, which hides it from JavaScript; and `SameSite`, which limits whether it rides along on requests started by other sites.",
+        "Scoring is per flag, not per cookie. Each flag is worth 5 points and you earn them only if every cookie has it. One cookie missing `HttpOnly` costs the whole 5, because the weakest cookie is the one that gets used."
+      ],
+      "whyItMatters": [
+        "A session cookie without `HttpOnly` is readable by any script running on the page, which means any successful injection is a session theft rather than a defacement. A cookie without `Secure` is attached to plain-HTTP requests, so a single unencrypted request — a stale link, a subdomain without a redirect — sends it across the network in the clear.",
+        "`SameSite` addresses a different problem. Without it, a request initiated by another site carries your cookies, which is the mechanism cross-site request forgery relies on. `Lax` is the sensible default and is what most browsers now apply on their own; setting it explicitly means you are not depending on which browser version your visitor has."
+      ],
+      "howRadarTests": [
+        "Every `Set-Cookie` header on the final HTTPS response is parsed for the three flags, and each cookie appears in the report by name with what it is missing. Values are never recorded — Radar redacts them, because a report is a shareable link.",
+        "There is one special case worth knowing: `SameSite=None` without `Secure` is rejected outright by current browsers, so the cookie silently stops working. Radar treats that as a critical problem rather than a missing flag, and it makes the finding a failure alongside a missing `Secure`.",
+        "A site that sets no cookies on its homepage scores full marks and is reported as not applicable. There is nothing to misconfigure. Radar only awards that when it actually reached the site over HTTPS — an unreachable domain earns zero rather than a free 15."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Pass", "points": "15 / 15", "when": "Every cookie carries Secure, HttpOnly and SameSite." },
+        { "status": "pass", "label": "Not applicable", "points": "15 / 15", "when": "The homepage sets no cookies at all." },
+        { "status": "warn", "label": "Warning", "points": "5 or 10 / 15", "when": "Cookies are missing HttpOnly or SameSite, but all have Secure." },
+        { "status": "fail", "label": "Fail", "points": "0–10 / 15", "when": "Any cookie is missing Secure, or uses SameSite=None without Secure." }
+      ],
+      "fix": {
+        "lead": "Set all three flags at the point cookies are created. Where that is depends on your stack, so the framework settings matter more than the raw header.",
+        "snippets": [
+          {
+            "label": "The header",
+            "lang": "http",
+            "code": "Set-Cookie: session=...; Path=/; Secure; HttpOnly; SameSite=Lax\n\n# Cross-site cookie — an embedded widget, an SSO flow:\nSet-Cookie: session=...; Path=/; Secure; HttpOnly; SameSite=None\n# SameSite=None without Secure is rejected by every current browser."
+          },
+          {
+            "label": "Express",
+            "lang": "javascript",
+            "code": "app.use(session({\n  cookie: {\n    secure: true,      // HTTPS only\n    httpOnly: true,    // hidden from document.cookie\n    sameSite: \"lax\",\n  },\n  // Behind a proxy, this is also required or `secure: true`\n  // makes the cookie never get set at all:\n  proxy: true,\n}));"
+          },
+          {
+            "label": "Django / Rails",
+            "lang": "python",
+            "code": "# Django settings.py\nSESSION_COOKIE_SECURE = True\nSESSION_COOKIE_HTTPONLY = True\nSESSION_COOKIE_SAMESITE = \"Lax\"\nCSRF_COOKIE_SECURE = True\n\n# Rails config/environments/production.rb\n# config.force_ssl = true  # sets Secure on session cookies\n# Rails.application.config.session_store :cookie_store,\n#   same_site: :lax, secure: true, httponly: true"
+          },
+          {
+            "label": "See what you send",
+            "lang": "bash",
+            "code": "curl -sI https://example.com | grep -i '^set-cookie:'"
+          }
+        ],
+        "notes": [
+          "Drop `HttpOnly` only on cookies your own client-side code genuinely has to read. A session identifier is never one of them.",
+          "Cookies set by a third-party script are still your problem — they show up under your domain and Radar reports them the same way."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "Secure: true behind a proxy",
+          "body": "A framework that decides `Secure` by looking at the connection it received sees plain HTTP when TLS terminates at a load balancer, and then refuses to set the cookie at all. Trust the forwarded-proto header — `proxy: true` in Express, `trust proxy`, `SECURE_PROXY_SSL_HEADER` in Django."
+        },
+        {
+          "title": "Analytics cookies drag the score down",
+          "body": "The flags are scored across every cookie on the response, so a third-party tag setting a bare cookie costs you the same 5 points as your own session would. Check what your tag manager sets."
+        },
+        {
+          "title": "SameSite=None as a reflex",
+          "body": "It is required for genuine cross-site use and it removes the cross-site request forgery protection everywhere else. Set it on the specific cookie that needs it, not globally."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Why do I get full marks for setting no cookies?",
+          "answer": "Because there is nothing to get wrong. Radar reports it as not applicable rather than as a pass, so the report does not imply it verified something it did not — but the points are the same, since a site without cookies has no cookie exposure."
+        },
+        {
+          "question": "Does Radar see cookies set after login?",
+          "answer": "No. Radar scans one page as an anonymous visitor and never logs in or submits a form. If your session cookie is only set after authentication, this check did not see it — and the flags on it are still worth verifying yourself."
+        },
+        {
+          "question": "Are my cookie values in the report?",
+          "answer": "No. Radar records the cookie name and which flags are present or absent, and redacts the value. Report links are shareable, so a value in the evidence would be a leak."
+        }
+      ],
+      "related": ["https-checker", "cors-checker", "hsts-checker"]
+    },
+    {
+      "slug": "clickjacking-checker",
+      "checkId": "clickjacking",
+      "toolName": "Clickjacking Checker",
+      "category": "headers",
+      "categoryLabel": "Security headers",
+      "scoring": { "kind": "base", "points": 5 },
+      "headerName": "X-Frame-Options / frame-ancestors",
+      "metaTitle": "Clickjacking Checker — test frame-ancestors and X-Frame-Options",
+      "metaDescription": "Free clickjacking checker. Tests whether CSP frame-ancestors or X-Frame-Options stops other sites embedding your page in a frame, and which value browsers honour.",
+      "h1": "Can another site put your page in a frame?",
+      "lead": "If nothing says otherwise, yes. An invisible frame over an attacker's page turns your buttons into theirs, and the visitor clicks what they were shown, not what they hit.",
+      "whatItIs": [
+        "Two mechanisms answer this question, and Radar accepts either. The modern one is the CSP `frame-ancestors` directive, which lists the origins allowed to embed the page. The older one is the `X-Frame-Options` header, whose only useful values are `DENY` and `SAMEORIGIN`.",
+        "`frame-ancestors` scores higher because it is more precise. `X-Frame-Options` has no working allowlist — `ALLOW-FROM` was removed from every major browser — so it can express \"nobody\" and \"same origin\" and nothing in between. If you need one specific partner to embed you, `frame-ancestors` is the only option that says so."
+      ],
+      "whyItMatters": [
+        "Clickjacking works by putting your real, functioning page in a transparent frame on top of something the visitor wants to click. They are logged in, the page works, and the click lands on your \"confirm\" button while they think they pressed play. Nothing about the request looks wrong to your server, because nothing about it is wrong — the visitor really did click.",
+        "The same framing is what makes some phishing convincing: your genuine login form, on someone else's domain, with your certificate and your styling. Refusing to be framed is the only defence, because everything inside the frame is legitimately yours."
+      ],
+      "howRadarTests": [
+        "Radar resolves `frame-ancestors` from the policy it read — including the `default-src` fallback rules — and checks the list is non-empty and contains no wildcard source. A wildcard means anyone, which is the same as having nothing.",
+        "If there is no usable `frame-ancestors`, Radar falls back to `X-Frame-Options`. `DENY` or `SAMEORIGIN` scores 4 of 5: it works everywhere, but it is the blunter tool. A value browsers do not honour — `ALLOW-FROM`, or anything misspelled — scores 1, because its presence suggests protection that is not there.",
+        "Note that a CSP delivered by a meta tag cannot carry `frame-ancestors` at all. If that is how you ship your policy, this check depends entirely on `X-Frame-Options`."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Pass", "points": "5 / 5", "when": "CSP frame-ancestors is set to a non-empty list with no wildcard." },
+        { "status": "pass", "label": "Pass", "points": "4 / 5", "when": "X-Frame-Options is DENY or SAMEORIGIN, with no frame-ancestors." },
+        { "status": "warn", "label": "Warning", "points": "1 / 5", "when": "X-Frame-Options is present but set to a value browsers ignore, such as ALLOW-FROM." },
+        { "status": "fail", "label": "Fail", "points": "0 / 5", "when": "Neither mechanism is in place — any site can frame the page." }
+      ],
+      "fix": {
+        "lead": "Add `frame-ancestors` to the policy you already send. Keep `X-Frame-Options` alongside it only if you still care about browsers that predate CSP support.",
+        "snippets": [
+          {
+            "label": "Never embedded",
+            "lang": "http",
+            "code": "Content-Security-Policy: frame-ancestors 'none'\nX-Frame-Options: DENY"
+          },
+          {
+            "label": "Embedded by your own pages only",
+            "lang": "http",
+            "code": "Content-Security-Policy: frame-ancestors 'self'\nX-Frame-Options: SAMEORIGIN"
+          },
+          {
+            "label": "One named partner",
+            "lang": "http",
+            "code": "Content-Security-Policy: frame-ancestors 'self' https://partner.example.com\n\n# No X-Frame-Options here. There is no value that expresses this,\n# and DENY would block the partner regardless of what the CSP says.\n# This is why Radar's own site sends frame-ancestors and no XFO:\n# its CMS renders a live preview in an iframe."
+          },
+          {
+            "label": "nginx",
+            "lang": "nginx",
+            "code": "add_header Content-Security-Policy \"frame-ancestors 'self'\" always;\nadd_header X-Frame-Options \"SAMEORIGIN\" always;"
+          }
+        ],
+        "notes": [
+          "`frame-ancestors` does not fall back to `default-src`. If you do not name it, it is not set, no matter how strict the rest of the policy is.",
+          "When both are present and they disagree, browsers follow `frame-ancestors`. Do not rely on `X-Frame-Options` to loosen a policy."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "ALLOW-FROM, still deployed",
+          "body": "It was never supported in Chrome and was removed from Firefox and Edge. A header carrying it protects nobody, and Radar scores it at 1 of 5 rather than zero specifically to flag that it looks like protection."
+        },
+        {
+          "title": "A strict CSP with no frame-ancestors",
+          "body": "`default-src 'self'` does not imply `frame-ancestors 'self'` — this directive has no fallback. Plenty of otherwise strong policies fail this check for that reason alone."
+        },
+        {
+          "title": "DENY breaks your own embed",
+          "body": "Preview panes, in-app documentation and CMS editors all frame pages. `DENY` blocks them with no way to make an exception, which is the case `frame-ancestors` exists for."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Do I still need X-Frame-Options in 2026?",
+          "answer": "Only for browsers without CSP `frame-ancestors` support, which is a very small share. Sending both is harmless and costs one point less than `frame-ancestors` alone would earn; sending only `X-Frame-Options` is what caps you at 4 of 5."
+        },
+        {
+          "question": "Is 'none' better than 'self'?",
+          "answer": "Stricter, not better. Use `'none'` if nothing should ever frame the page and `'self'` if your own pages do. Radar scores both at full marks — it checks that the list is meaningful, not that it is empty."
+        },
+        {
+          "question": "Does this stop my site being scraped or copied?",
+          "answer": "No. It stops the page being embedded in a frame, which is a specific interaction attack. It does nothing about fetching, copying or republishing your content."
+        }
+      ],
+      "related": ["csp-checker", "csp-strength-checker", "x-content-type-options-checker"]
+    },
+    {
+      "slug": "x-content-type-options-checker",
+      "checkId": "x_content_type_options",
+      "toolName": "X-Content-Type-Options Checker",
+      "category": "headers",
+      "categoryLabel": "Security headers",
+      "scoring": { "kind": "base", "points": 5 },
+      "headerName": "X-Content-Type-Options",
+      "metaTitle": "X-Content-Type-Options Checker — test your nosniff header",
+      "metaDescription": "Free X-Content-Type-Options checker. Confirms your site sends nosniff so browsers cannot reinterpret a response as a different content type than declared.",
+      "h1": "Can a browser decide your file is script?",
+      "lead": "The cheapest 5 points in the report. One header, one value, no configuration to think through, and no site it breaks.",
+      "whatItIs": [
+        "`X-Content-Type-Options: nosniff` tells browsers to believe the `Content-Type` you declared and stop guessing. Without it, a browser may inspect the bytes of a response and decide the server was wrong — treating something you served as text as script or as HTML instead.",
+        "There is exactly one value browsers act on. `nosniff` works; anything else, including a misspelling or a different token, has no effect at all."
+      ],
+      "whyItMatters": [
+        "Content sniffing turns an upload feature into a code-execution path. A file uploaded as a profile picture, served back with a `Content-Type` of `image/jpeg` but containing HTML and script, can be sniffed as HTML and executed — on your origin, with your cookies. The upload was accepted, the type was declared correctly, and the browser overruled it.",
+        "It also closes off a class of confusion attacks where a JSON endpoint gets interpreted as HTML or a stylesheet, which is how some cross-site data leaks work. `nosniff` additionally makes browsers refuse to load script and style resources whose declared type is wrong, which catches genuine misconfiguration as a side effect."
+      ],
+      "howRadarTests": [
+        "Radar reads the `X-Content-Type-Options` header from the final HTTPS response and compares it, case-insensitively and trimmed, against `nosniff`.",
+        "There is no partial credit. A missing header and a header set to something browsers ignore both score zero, and the report distinguishes them in the finding text so you know which one you are looking at."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Pass", "points": "5 / 5", "when": "The header is set to nosniff." },
+        { "status": "fail", "label": "Fail", "points": "0 / 5", "when": "The header is missing, or set to any other value." }
+      ],
+      "fix": {
+        "lead": "Send it on every response. There is no trade-off to weigh and nothing to stage.",
+        "snippets": [
+          {
+            "label": "nginx",
+            "lang": "nginx",
+            "code": "add_header X-Content-Type-Options \"nosniff\" always;"
+          },
+          {
+            "label": "Apache",
+            "lang": "apache",
+            "code": "<IfModule mod_headers.c>\n    Header always set X-Content-Type-Options \"nosniff\"\n</IfModule>"
+          },
+          {
+            "label": "Cloudflare",
+            "lang": "text",
+            "code": "SSL/TLS → Edge Certificates → HSTS panel → No-Sniff Header: On\n\nOr as a Transform Rule if you want it independent of the\nHSTS settings:\n  Rules → Transform Rules → Modify Response Header\n  Set static  X-Content-Type-Options: nosniff"
+          },
+          {
+            "label": "Express / Node",
+            "lang": "javascript",
+            "code": "// helmet sets this by default:\napp.use(helmet.noSniff());\n\n// or without a dependency:\napp.use((req, res, next) => {\n  res.setHeader(\"X-Content-Type-Options\", \"nosniff\");\n  next();\n});"
+          }
+        ],
+        "notes": [
+          "Use `always` in nginx and `always set` in Apache, or the header is dropped from error responses — which are exactly the responses whose content type is most often wrong.",
+          "Once `nosniff` is on, a stylesheet or script served with the wrong `Content-Type` stops loading. That is the header working; fix the type."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "Set on the app, missing on static files",
+          "body": "Middleware covers application responses. Files served directly by nginx, a CDN or object storage bypass it entirely, and uploads are usually in that group — the exact responses this header protects."
+        },
+        {
+          "title": "nosniff exposes a wrong Content-Type",
+          "body": "If deploying it breaks a stylesheet, the server was serving that stylesheet as `text/plain` and the browser was quietly correcting it. The header did not cause the bug; it stopped hiding it."
+        },
+        {
+          "title": "A typo scores the same as nothing",
+          "body": "`no-sniff`, `nosniff;`, `NOSNIFF, nosniff` — none of these are the value. Radar reports what it read so you can see the difference."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Are there other valid values?",
+          "answer": "No. `nosniff` is the only one browsers implement. Anything else is treated as if the header were absent."
+        },
+        {
+          "question": "Will this break my site?",
+          "answer": "Only where a resource is already being served with the wrong content type. That is worth finding, and it is a small, testable change — deploy it to staging, load every page type once, and look for missing styles or scripts."
+        },
+        {
+          "question": "Does a CSP make this redundant?",
+          "answer": "No, they act on different things. A CSP restricts where resources may come from; `nosniff` restricts what a browser may decide a resource is. Radar scores them separately for that reason."
+        }
+      ],
+      "related": ["csp-checker", "clickjacking-checker", "referrer-policy-checker"]
+    },
+    {
+      "slug": "referrer-policy-checker",
+      "checkId": "referrer_policy",
+      "toolName": "Referrer Policy Checker",
+      "category": "headers",
+      "categoryLabel": "Security headers",
+      "scoring": { "kind": "base", "points": 5 },
+      "headerName": "Referrer-Policy",
+      "metaTitle": "Referrer Policy Checker — test what your URLs leak to other sites",
+      "metaDescription": "Free Referrer-Policy checker. Reads your header, resolves comma-separated fallback chains, and reports whether full URLs can leak to other origins.",
+      "h1": "What does your site tell other sites about its own URLs?",
+      "lead": "Every outbound link and every third-party resource can carry the URL it came from. If that URL has a token, a search term or an account id in it, so does the referrer.",
+      "whatItIs": [
+        "`Referrer-Policy` controls how much of the current URL the browser attaches to requests leaving the page — links, images, scripts, fetches. It can send the full URL, only the origin, or nothing.",
+        "Radar treats four values as strong: `no-referrer`, `same-origin`, `strict-origin` and `strict-origin-when-cross-origin`. All four stop the path and query string reaching another origin. Four more are recognised but weak: `unsafe-url`, `no-referrer-when-downgrade`, `origin-when-cross-origin` and `origin` — each sends more than it needs to, and `unsafe-url` sends everything, including over plain HTTP."
+      ],
+      "whyItMatters": [
+        "URLs carry more than people expect. Password reset links, invitation tokens, signed download URLs, internal search queries, document ids, anything in a query string. Every one of those is in the referrer of every outbound request from that page — including requests to analytics providers, ad networks and fonts.",
+        "The recipients are not usually attackers, which is what makes it easy to ignore. It is still your data arriving in someone else's logs, and referrer leakage of reset tokens is a recurring finding in real assessments. It is also the smallest fix on the list: one header, no application changes."
+      ],
+      "howRadarTests": [
+        "Radar reads the header and handles the comma-separated fallback form correctly. A value like `no-referrer, strict-origin-when-cross-origin` is a compatibility chain, and the browser uses the last token it understands — so that is the token Radar evaluates.",
+        "A recognised strong value scores full marks. A recognised weak value, or a value browsers do not recognise at all, scores 2 of 5: something is set, browsers fall back to their own default, and the outcome depends on which browser your visitor uses. A missing header scores zero, for the same reason — the behaviour is whatever the browser decided, not what you chose."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Pass", "points": "5 / 5", "when": "The effective value is no-referrer, same-origin, strict-origin or strict-origin-when-cross-origin." },
+        { "status": "warn", "label": "Warning", "points": "2 / 5", "when": "The effective value is a weaker recognised policy, or a value browsers do not recognise." },
+        { "status": "fail", "label": "Fail", "points": "0 / 5", "when": "No Referrer-Policy header at all." }
+      ],
+      "fix": {
+        "lead": "`strict-origin-when-cross-origin` is the right default for almost every site. Your own pages still get the full URL; other origins get your origin and nothing more.",
+        "snippets": [
+          {
+            "label": "The recommended value",
+            "lang": "http",
+            "code": "Referrer-Policy: strict-origin-when-cross-origin\n\n# Same-origin requests:  full URL\n# Cross-origin, HTTPS:   origin only\n# HTTPS to HTTP:         nothing at all"
+          },
+          {
+            "label": "nginx",
+            "lang": "nginx",
+            "code": "add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;"
+          },
+          {
+            "label": "Apache",
+            "lang": "apache",
+            "code": "<IfModule mod_headers.c>\n    Header always set Referrer-Policy \"strict-origin-when-cross-origin\"\n</IfModule>"
+          },
+          {
+            "label": "Per-link override",
+            "lang": "html",
+            "code": "<!-- Tighter than the page policy, for one link -->\n<a href=\"https://elsewhere.example\" rel=\"noreferrer\">…</a>\n\n<!-- Or per element -->\n<img src=\"https://cdn.example/x.png\" referrerpolicy=\"no-referrer\">"
+          }
+        ],
+        "notes": [
+          "`no-referrer` is stronger and also scores full marks. The cost is that your own analytics lose internal referrer data and some partners' attribution stops working.",
+          "The real fix for tokens in URLs is to stop putting them there. This header limits the damage; it does not make a URL safe to leak."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "origin looks safe and is not enough",
+          "body": "`origin` sends your origin to everyone, including over plain HTTP, and `no-referrer-when-downgrade` sends the full URL to every HTTPS destination. Both are recognised, both score 2 of 5, and neither is what you want."
+        },
+        {
+          "title": "A meta tag that arrives too late",
+          "body": "`<meta name=\"referrer\">` works but only applies once the parser reaches it. Resources referenced before it use the browser default. The header applies to the whole document."
+        },
+        {
+          "title": "The header is set on HTML only",
+          "body": "Images, scripts and fetches send referrers too. A policy applied only to document responses leaves every subresource on the default."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Modern browsers already default to strict-origin-when-cross-origin. Why set it?",
+          "answer": "Because \"most current browsers\" is not \"the browser your visitor is using\", and defaults are not a commitment. Setting it explicitly makes the behaviour yours rather than the vendor's, which is what the 5 points are for."
+        },
+        {
+          "question": "Will this break my analytics?",
+          "answer": "`strict-origin-when-cross-origin` keeps full URLs for same-origin navigation, so internal analytics are unaffected. Third-party tools that relied on receiving your full URLs will see your origin only — which is the point."
+        },
+        {
+          "question": "What does the comma form do?",
+          "answer": "It is a fallback chain for older browsers: they use the last value they understand. Radar evaluates that same token, so a chain ending in a strong policy scores full marks."
+        }
+      ],
+      "related": ["x-content-type-options-checker", "permissions-policy-checker", "cookie-security-checker"]
+    },
+    {
+      "slug": "mixed-content-checker",
+      "checkId": "mixed_content",
+      "toolName": "Mixed Content Checker",
+      "category": "content",
+      "categoryLabel": "Page integrity",
+      "scoring": { "kind": "base", "points": 10 },
+      "headerName": null,
+      "metaTitle": "Mixed Content Checker — find http:// resources on your HTTPS page",
+      "metaDescription": "Free mixed content checker. Parses your page HTML for scripts, styles, frames, forms, images and media loading over plain HTTP, and separates active from passive.",
+      "h1": "Is your HTTPS page loading anything over HTTP?",
+      "lead": "One `http://` script tag undoes the certificate. The page is encrypted, and the code running in it arrived over a channel anyone on the path could rewrite.",
+      "whatItIs": [
+        "Radar parses the HTML of your page, resolves every subresource URL to an absolute address, and collects the ones that start with `http://`. Then it splits them into two groups, because the consequences are not comparable.",
+        "Active content — scripts, stylesheets, frames and form targets — is executed or applied by the browser. Tampering with it means running code in your origin. Passive content — images and media — is displayed. Tampering with it means showing something false and breaking the padlock, which is bad but not code execution."
+      ],
+      "whyItMatters": [
+        "An `http://` script on an HTTPS page is the shortest path from network position to code execution in your origin. The attacker does not need your server or your certificate; they replace the response in transit, and the browser runs it with full access to your page, your DOM and any cookie not marked `HttpOnly`.",
+        "Browsers block most active mixed content outright now, which changes the symptom rather than the problem: instead of an insecure page you get a broken one, usually in a way that only shows up for some visitors. Passive mixed content is generally still loaded, and it is why a page with a valid certificate shows no padlock."
+      ],
+      "howRadarTests": [
+        "Radar reads the parsed HTML of the page it landed on and checks every resolved subresource URL. Protocol-relative URLs resolve to HTTPS on an HTTPS page, so they are not flagged. Up to ten offending resources appear in the report as evidence, labelled with the kind of element they came from.",
+        "Any active resource over HTTP fails the check outright at zero points. Passive resources only earn a warning at 5 of 10. A clean page earns all 10, and the finding notes separately if your policy also carries `upgrade-insecure-requests`.",
+        "This check is gated on the page being readable over HTTPS. If Radar could not fetch and parse it, the check reports that rather than awarding marks for a page it never saw."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Pass", "points": "10 / 10", "when": "Every subresource on the page loads over HTTPS." },
+        { "status": "warn", "label": "Warning", "points": "5 / 10", "when": "Only passive resources — images or media — load over HTTP." },
+        { "status": "fail", "label": "Fail", "points": "0 / 10", "when": "One or more active resources — script, stylesheet, frame or form target — load over HTTP." },
+        { "status": "fail", "label": "Fail", "points": "0 / 10", "when": "Radar could not read the page over HTTPS, so it cannot confirm the resources load securely." }
+      ],
+      "fix": {
+        "lead": "Fix the URLs, then add a policy directive as a safety net for the ones you will inevitably miss.",
+        "snippets": [
+          {
+            "label": "The safety net",
+            "lang": "http",
+            "code": "Content-Security-Policy: upgrade-insecure-requests\n\n# Rewrites http:// subresource requests to https:// before they\n# leave the browser. A net, not a fix: it does nothing for a host\n# that has no working HTTPS."
+          },
+          {
+            "label": "Find them in your source",
+            "lang": "bash",
+            "code": "# Templates, stylesheets and JS:\ngrep -rn 'http://' --include='*.html' --include='*.css' --include='*.js' .\n\n# Database content is where they usually hide — old posts,\n# rich-text fields, theme options:\n# WordPress example:\n#   wp search-replace 'http://example.com' 'https://example.com' --all-tables"
+          },
+          {
+            "label": "Report them from real traffic",
+            "lang": "http",
+            "code": "Content-Security-Policy-Report-Only: default-src https:; report-uri /csp-report\n\n# Every page, every visitor, not just the one page a scan reads.\n# This is how you find the mixed content on the checkout flow."
+          }
+        ],
+        "notes": [
+          "Prefer absolute `https://` URLs over protocol-relative `//` ones. Protocol-relative is safe on an HTTPS page and breaks in email, feeds and anything opened from a file.",
+          "`upgrade-insecure-requests` does not appear in the report as a pass on its own. It changes the finding text when the page is already clean."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "The homepage is clean",
+          "body": "Radar reads one page. Mixed content lives in old blog posts, embedded widgets and checkout flows far more often than on a homepage. Use report-only CSP to cover the whole site."
+        },
+        {
+          "title": "An http:// form action",
+          "body": "Counted as active, and rightly so: the form submits over plain HTTP, so everything typed into it crosses the network in the clear. It is easy to miss because the page itself looks fine."
+        },
+        {
+          "title": "A third-party embed you do not control",
+          "body": "If the provider has no HTTPS endpoint, `upgrade-insecure-requests` will break the embed rather than fix it. The choice is a different provider or a proxy on your own origin."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Browsers block this already. Why does it cost 10 points?",
+          "answer": "Because blocking is not the same as being safe. A blocked script is a broken feature, and browsers are inconsistent about passive content and about upgrading. The configuration is still wrong, and the report says so."
+        },
+        {
+          "question": "Are protocol-relative URLs flagged?",
+          "answer": "No. `//cdn.example/x.js` resolves to HTTPS on an HTTPS page, so it is not mixed content. Absolute HTTPS URLs are still the better habit."
+        },
+        {
+          "question": "Does Radar crawl my whole site for this?",
+          "answer": "No. It reads the page it landed on. Crawling is not part of the current engine, and the report does not imply site-wide coverage."
+        }
+      ],
+      "related": ["https-checker", "subresource-integrity-checker", "csp-checker"]
+    },
+    {
+      "slug": "cors-checker",
+      "checkId": "cors",
+      "toolName": "CORS Checker",
+      "category": "cors",
+      "categoryLabel": "Cookies and access",
+      "scoring": { "kind": "base", "points": 5 },
+      "headerName": "Access-Control-Allow-Origin",
+      "metaTitle": "CORS Checker — test for origin reflection and wildcard misconfiguration",
+      "metaDescription": "Free CORS checker. Sends an unknown Origin and reports what comes back, flagging reflected origins with credentials — the combination that exposes authenticated responses.",
+      "h1": "Who is allowed to read your responses?",
+      "lead": "Radar sends an Origin your site has never seen and looks at what comes back. Reflecting it while allowing credentials is the finding that matters here.",
+      "whatItIs": [
+        "Cross-Origin Resource Sharing is how a server tells the browser that another site may read its responses. The browser enforces it; the server only decides the policy, through `Access-Control-Allow-Origin` and, critically, `Access-Control-Allow-Credentials`.",
+        "This check probes with a throwaway origin and classifies the response. The dangerous pattern is reflection: the server echoes back whatever `Origin` it received. On its own that is loose. Combined with `Access-Control-Allow-Credentials: true` it means any website your signed-in visitor opens can read your authenticated responses using their session."
+      ],
+      "whyItMatters": [
+        "Reflection with credentials is a read primitive against your entire authenticated surface. A visitor logged into your site opens an unrelated page; that page fetches your endpoints with their cookies attached, and the browser hands over the responses because your server said the origin was allowed. Account data, internal listings, anything a signed-in user can see.",
+        "It is usually the result of trying to be accommodating. Echoing the `Origin` header is the fastest way to make a cross-origin call work in development, and it survives into production because nothing appears broken. Nothing is broken — it just also works for everyone else."
+      ],
+      "howRadarTests": [
+        "Radar sends a request carrying an `Origin` header for a host your site has no relationship with, then reads back `Access-Control-Allow-Origin`, `Access-Control-Allow-Credentials` and `Access-Control-Allow-Methods`. All of them appear in the report as evidence, along with the origin that was sent.",
+        "The classification is based on what came back. No `Access-Control-Allow-Origin` at all is full marks — the browser will not let another site read the response. A fixed origin that is not the one Radar sent is also full marks, because that is an allowlist doing its job.",
+        "A wildcard without credentials scores 4 of 5: correct for genuinely public content, and worth noting because it means every response on the host is readable by any site. Reflection without credentials scores 2. Reflection with credentials fails at zero, and a wildcard with credentials also fails — browsers reject that combination outright, so it is permissive in intent and broken in practice."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Pass", "points": "5 / 5", "when": "No Access-Control-Allow-Origin was returned to an unknown origin." },
+        { "status": "pass", "label": "Pass", "points": "5 / 5", "when": "A fixed origin was returned rather than the one Radar sent — an allowlist." },
+        { "status": "pass", "label": "Pass", "points": "4 / 5", "when": "Access-Control-Allow-Origin is * with no credentials." },
+        { "status": "warn", "label": "Warning", "points": "2 / 5", "when": "The Origin is reflected, but credentials are not allowed." },
+        { "status": "fail", "label": "Fail", "points": "0 / 5", "when": "The Origin is reflected and credentials are allowed." },
+        { "status": "fail", "label": "Fail", "points": "0 / 5", "when": "Access-Control-Allow-Origin is * while credentials are allowed — a combination browsers reject." }
+      ],
+      "fix": {
+        "lead": "Never echo the `Origin` header. Compare it against an allowlist and reply only on an exact match.",
+        "snippets": [
+          {
+            "label": "An allowlist",
+            "lang": "javascript",
+            "code": "const ALLOWED = new Set([\n  \"https://app.example.com\",\n  \"https://admin.example.com\",\n]);\n\nconst origin = request.headers.get(\"Origin\");\nconst headers = new Headers();\n\n// Exact match only. No startsWith, no regex, no endsWith —\n// `example.com.attacker.test` passes all three.\nif (origin !== null && ALLOWED.has(origin)) {\n  headers.set(\"Access-Control-Allow-Origin\", origin);\n  headers.set(\"Access-Control-Allow-Credentials\", \"true\");\n  headers.set(\"Vary\", \"Origin\");\n}"
+          },
+          {
+            "label": "Public, no credentials",
+            "lang": "http",
+            "code": "Access-Control-Allow-Origin: *\n\n# No Access-Control-Allow-Credentials. Correct for a public API\n# or CDN asset, and the only wildcard browsers honour."
+          },
+          {
+            "label": "Test it yourself",
+            "lang": "bash",
+            "code": "curl -sI https://example.com -H 'Origin: https://not-your-site.test' \\\n  | grep -i '^access-control-'\n\n# If the response echoes back https://not-your-site.test,\n# you have origin reflection."
+          },
+          {
+            "label": "Express",
+            "lang": "javascript",
+            "code": "// Do NOT do this — `origin: true` reflects whatever it is sent:\n// app.use(cors({ origin: true, credentials: true }));\n\napp.use(cors({\n  origin: [\"https://app.example.com\"],\n  credentials: true,\n}));"
+          }
+        ],
+        "notes": [
+          "Send `Vary: Origin` whenever the value depends on the request, or a shared cache will serve one origin's allowance to another.",
+          "Prefix and suffix matching are the two recurring bypasses. `https://example.com.attacker.test` and `https://notexample.com` both pass a naive check."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "origin: true in a CORS library",
+          "body": "In several popular middleware packages this means \"reflect the request origin\", not \"enable CORS\". Paired with `credentials: true` it is the exact critical finding this check reports."
+        },
+        {
+          "title": "A regex that matches too much",
+          "body": "`/example\\.com$/` also matches `https://notexample.com`. `/^https:\\/\\/example\\.com/` matches `https://example.com.attacker.test`. Use exact set membership."
+        },
+        {
+          "title": "Missing Vary: Origin",
+          "body": "A CDN caches the first response, including its `Access-Control-Allow-Origin`, and serves it to everyone. The allowlist is correct and the cache defeats it."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Radar probes my homepage, not my API. Is this useful?",
+          "answer": "It tells you what your main host does with an unknown origin, which is often the same middleware your API uses. It is not a substitute for testing your API endpoints directly, and the report does not claim to have done that."
+        },
+        {
+          "question": "Is Access-Control-Allow-Origin: * always wrong?",
+          "answer": "No. Without credentials it is the correct setting for genuinely public content, and Radar scores it at 4 of 5. The point deducted reflects that every response on the host becomes readable by any site — fine for a CDN, worth a second look on an application host."
+        },
+        {
+          "question": "Why does wildcard plus credentials fail rather than warn?",
+          "answer": "Because browsers reject the combination, so your cross-origin calls do not work while your configuration says they should. It is both a security intent problem and a live bug."
+        }
+      ],
+      "related": ["cookie-security-checker", "csp-checker", "server-header-checker"]
+    },
+    {
+      "slug": "permissions-policy-checker",
+      "checkId": "permissions_policy",
+      "toolName": "Permissions Policy Checker",
+      "category": "headers",
+      "categoryLabel": "Security headers",
+      "scoring": { "kind": "bonus", "points": 5 },
+      "headerName": "Permissions-Policy",
+      "metaTitle": "Permissions Policy Checker — test the header that earns Radar's bonus points",
+      "metaDescription": "Free Permissions-Policy checker. Tests whether your header restricts camera, microphone, geolocation and payment access — the only bonus check in Radar's scoring.",
+      "h1": "Which browser features can your page and its frames use?",
+      "lead": "The only bonus check. Its 5 points sit above the 100-point base, which makes this header the difference between a perfect base score and S+.",
+      "whatItIs": [
+        "`Permissions-Policy` declares which powerful browser features are available to the page and to anything it embeds: camera, microphone, geolocation, payment request, USB, sensors and more. Each directive takes the form `feature=(allowlist)`, and an empty allowlist — `camera=()` — means nobody, including your own page.",
+        "It replaces the deprecated `Feature-Policy` header, which current browsers ignore. If you have `Feature-Policy` and nothing else, you have nothing that takes effect, and Radar reports that specifically rather than as a plain absence."
+      ],
+      "whyItMatters": [
+        "The strongest case is third-party frames. A page can embed an advert, a chat widget or a payment form, and by default that frame inherits the ability to ask for permissions your visitor associates with your site. A permission prompt has your domain on it. Denying features the page does not use removes the possibility entirely.",
+        "It also limits the reach of injected script. Code that gets into your page cannot request the camera or the visitor's location if the policy has already denied them, regardless of what it tries. That is a small surface compared with a CSP, which is why this is a bonus rather than a base check — but it is real, and it costs one header."
+      ],
+      "howRadarTests": [
+        "Radar reads the `Permissions-Policy` header and counts the directives that parse — comma-separated entries matching the `feature=` form. If at least one parses, the check passes at the full 5 bonus points and the report says how many features are restricted.",
+        "A header that is present but whose directives do not parse scores zero, because browsers discard the whole thing. A missing header scores zero, and if `Feature-Policy` is present instead, the finding names it so you know the fix is a rename rather than a new header.",
+        "Radar does not judge which features you restricted. Counting parseable directives is deliberate: which features a site legitimately needs is a product decision, and a scanner that penalised `camera=(self)` on a video-call site would be wrong."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Pass", "points": "5 / 5 bonus", "when": "The header is present with at least one directive that parses." },
+        { "status": "fail", "label": "Fail", "points": "0 / 5 bonus", "when": "No Permissions-Policy header, or only the deprecated Feature-Policy." },
+        { "status": "fail", "label": "Fail", "points": "0 / 5 bonus", "when": "The header is present but no directive in it parses, so browsers discard it." }
+      ],
+      "fix": {
+        "lead": "Deny what you do not use. Start from a wide deny list and add back only the features the site actually needs.",
+        "snippets": [
+          {
+            "label": "A sensible baseline",
+            "lang": "http",
+            "code": "Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()\n\n# Empty parentheses = denied to everyone, including this page."
+          },
+          {
+            "label": "Keeping what you need",
+            "lang": "http",
+            "code": "# `self` = this origin only. A named origin = that frame too.\nPermissions-Policy: camera=(self), microphone=(self), geolocation=(), payment=(self \"https://checkout.example.com\")\n\n# Radar's own header, for reference — fullscreen for its own\n# pages, everything else denied:\n# accelerometer=(), autoplay=(), camera=(), display-capture=(),\n# encrypted-media=(), fullscreen=(self), geolocation=(), ..."
+          },
+          {
+            "label": "nginx",
+            "lang": "nginx",
+            "code": "add_header Permissions-Policy \"camera=(), microphone=(), geolocation=(), payment=()\" always;"
+          }
+        ],
+        "notes": [
+          "Syntax differs from `Feature-Policy`: parentheses and commas here, spaces and semicolons there. Copying an old `Feature-Policy` value across produces a header that does not parse.",
+          "An `allow` attribute on an individual `<iframe>` can narrow permissions further for that frame, but it can never grant more than the page policy allows."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "Feature-Policy, still deployed",
+          "body": "Current browsers ignore it entirely. Radar scores it as zero and names it in the finding, because the fix is small: rename the header and convert the syntax."
+        },
+        {
+          "title": "Feature-Policy syntax in a Permissions-Policy header",
+          "body": "`camera 'none'` does not parse as a Permissions-Policy directive. If nothing in the header parses, browsers discard all of it, which is why a present-but-invalid header scores the same as no header."
+        },
+        {
+          "title": "Denying fullscreen breaks a video player",
+          "body": "The most common self-inflicted break. `fullscreen=(self)` keeps your own player working while still denying it to embedded frames."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Why is this a bonus rather than part of the 100?",
+          "answer": "Because the base budget is exactly 100 points across twelve checks and that contract is enforced in the test suite. New points have to come from somewhere else, so this one sits on top — which is also why the maximum score is 105 and S+ needs 101."
+        },
+        {
+          "question": "Does Radar check whether I restricted the right features?",
+          "answer": "No. It counts directives that parse. Which features a site needs is a product decision, and penalising a legitimate `camera=(self)` would make the score wrong rather than strict."
+        },
+        {
+          "question": "Do I need this if I have a strong CSP?",
+          "answer": "They cover different things. A CSP controls where resources come from; this controls which device and browser capabilities the page and its frames may use. Neither substitutes for the other."
+        }
+      ],
+      "related": ["csp-checker", "referrer-policy-checker", "clickjacking-checker"]
+    },
+    {
+      "slug": "x-xss-protection-checker",
+      "checkId": "x_xss_protection",
+      "toolName": "X-XSS-Protection Checker",
+      "category": "headers",
+      "categoryLabel": "Security headers",
+      "scoring": { "kind": "informational", "points": 0 },
+      "headerName": "X-XSS-Protection",
+      "metaTitle": "X-XSS-Protection Checker — test a header you should probably remove",
+      "metaDescription": "Free X-XSS-Protection checker. Reports whether you send this deprecated header, why every current browser ignores it, and what replaced it.",
+      "h1": "Are you still sending X-XSS-Protection?",
+      "lead": "The one check where absence is the correct answer. Every current browser removed the feature this header controlled, and Radar reports it without points either way.",
+      "whatItIs": [
+        "`X-XSS-Protection` controlled a browser feature that tried to detect reflected cross-site scripting by comparing the request to the response. Chrome's version was called the XSS Auditor. It was removed from Chrome and Edge, was never implemented in Firefox, and remains only in older WebKit.",
+        "Radar reports what it finds and scores nothing. A missing header is correct for a modern site. A present header is not a weakness, but it is dead configuration, and one of its values had a genuine problem worth knowing about."
+      ],
+      "whyItMatters": [
+        "The reason it was removed is more interesting than the header. Filter mode — `X-XSS-Protection: 1` without `mode=block` — worked by neutralising the part of the response it thought was injected. That gave an attacker a way to selectively disable legitimate scripts on a page by crafting a request that made the filter fire, which is a vulnerability introduced by a defence.",
+        "It also produced false positives on ordinary pages and gave a false sense of coverage. Content Security Policy replaced it with something that is declarative, predictable and does not depend on the browser guessing what your page meant."
+      ],
+      "howRadarTests": [
+        "Radar reads the header and reports one of three states. Absent, which the finding describes as correct for a modern site. Present in filter mode — starting with `1` and without `mode=block` — where the finding explains that this mode could itself be abused. Or present in any other form, where the finding notes it is deprecated and ignored.",
+        "No points are awarded or deducted in any case. This check exists so that a report is not silent about a header people still expect to see discussed, and so nobody reads its absence as an oversight."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Informational", "points": "—", "when": "The header is absent. This is the correct state for a modern site." },
+        { "status": "warn", "label": "Informational", "points": "—", "when": "Set to filter mode — `1` without `mode=block` — the variant that could be abused to disable legitimate script." },
+        { "status": "warn", "label": "Informational", "points": "—", "when": "Set to any other value. Deprecated and ignored by current browsers." }
+      ],
+      "fix": {
+        "lead": "Remove it, and make sure a Content Security Policy is doing the job it was pretending to do.",
+        "snippets": [
+          {
+            "label": "nginx — stop sending it",
+            "lang": "nginx",
+            "code": "# Delete any line like this from your config:\n#   add_header X-XSS-Protection \"1; mode=block\";\n\n# If it is added upstream and you cannot edit that config,\n# clear it at the edge:\nproxy_hide_header X-XSS-Protection;"
+          },
+          {
+            "label": "Apache",
+            "lang": "apache",
+            "code": "<IfModule mod_headers.c>\n    Header always unset X-XSS-Protection\n</IfModule>"
+          },
+          {
+            "label": "What to send instead",
+            "lang": "http",
+            "code": "Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-{RANDOM}'; object-src 'none'; base-uri 'self'\n\n# Worth 30 points across two checks, and it actually works."
+          }
+        ],
+        "notes": [
+          "Removing it changes nothing about how current browsers behave, because they already ignore it. This is cleanup, not a security fix.",
+          "If a compliance checklist requires the header, sending `0` or `1; mode=block` is harmless. Radar will report it without penalty."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "Treating it as a substitute for a CSP",
+          "body": "A hardening guide from 2015 lists both and plenty of configurations kept only this one. It is the header that does nothing; the CSP is the one worth 30 points."
+        },
+        {
+          "title": "Filter mode, still deployed",
+          "body": "`X-XSS-Protection: 1` without `mode=block` is the variant with the known abuse path. Harmless now only because browsers dropped support."
+        },
+        {
+          "title": "Assuming its absence is a finding",
+          "body": "Some older scanners flag a missing `X-XSS-Protection` as a weakness. It is not, and Radar deliberately reports absence as the correct state."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Why report a header that does not matter?",
+          "answer": "Because leaving it out of the report would look like an oversight, and because people still add it. Reporting it with no points says what it is worth: nothing, in either direction."
+        },
+        {
+          "question": "Will removing it lower my score?",
+          "answer": "No. This check carries no points in any state. Nothing you do to this header moves your grade."
+        },
+        {
+          "question": "Is X-XSS-Protection: 0 useful?",
+          "answer": "It was, briefly — explicitly disabling the auditor avoided its false positives on browsers that still had it. With the auditor gone from current browsers, it no longer does anything."
+        }
+      ],
+      "related": ["csp-checker", "csp-strength-checker", "x-content-type-options-checker"]
+    },
+    {
+      "slug": "subresource-integrity-checker",
+      "checkId": "subresource_integrity",
+      "toolName": "Subresource Integrity Checker",
+      "category": "content",
+      "categoryLabel": "Page integrity",
+      "scoring": { "kind": "informational", "points": 0 },
+      "headerName": "integrity",
+      "metaTitle": "Subresource Integrity Checker — find third-party scripts without an integrity hash",
+      "metaDescription": "Free Subresource Integrity checker. Lists third-party scripts and stylesheets on your page that load without an integrity hash, and shows how to generate one.",
+      "h1": "Could a compromised CDN change your scripts?",
+      "lead": "Every third-party script you load runs with full access to your page. An integrity hash is how you make the browser check it is still the file you agreed to.",
+      "whatItIs": [
+        "Subresource Integrity is an `integrity` attribute on a `<script>` or `<link>` tag holding a cryptographic hash of the file you expect. The browser fetches the resource, hashes it, and refuses to use it if the hashes differ.",
+        "Radar parses your page, finds every script and stylesheet loaded from a host other than yours, and reports which of them carry the attribute. This check is informational and carries no points — the reason is below."
+      ],
+      "whyItMatters": [
+        "A third-party script is a standing grant of code execution in your origin. It can read your DOM, your forms and any cookie without `HttpOnly`, and it changes whenever the provider decides. You are trusting their release process, their build pipeline and their account security as much as your own.",
+        "Supply-chain incidents follow this shape repeatedly: a widely-embedded script is altered at the source and every site including it serves the change to its visitors. An integrity hash converts that from a silent compromise into a resource that fails to load — visible, and confined to the feature that script provided."
+      ],
+      "howRadarTests": [
+        "Radar resolves every subresource in the page and keeps the scripts and stylesheets whose host is not yours. It reports how many carry an `integrity` attribute and how many do not, listing up to ten of the unprotected ones as evidence.",
+        "A page with no third-party scripts or stylesheets is reported as having nothing that needs a hash. If Radar could not read the page HTML, it says that instead of guessing.",
+        "No points, in either direction. Integrity hashes are not always the right call — a script the provider updates deliberately, like a tag manager or a versionless CDN URL, breaks when pinned, and a scanner that deducted points for that would be pushing sites toward a worse setup. Radar reports the exposure and leaves the judgement with you."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Informational", "points": "—", "when": "Every third-party script and stylesheet carries an integrity hash." },
+        { "status": "pass", "label": "Informational", "points": "—", "when": "The page loads no third-party scripts or stylesheets." },
+        { "status": "warn", "label": "Informational", "points": "—", "when": "One or more third-party scripts or stylesheets load without an integrity hash." }
+      ],
+      "fix": {
+        "lead": "Pin the resources that have a stable versioned URL. For the ones that update on the provider's schedule, the answer is usually to host them yourself.",
+        "snippets": [
+          {
+            "label": "The attribute",
+            "lang": "html",
+            "code": "<script\n  src=\"https://cdn.example.com/lib@1.4.2/lib.min.js\"\n  integrity=\"sha384-oqVuAfXRKap7fdgcCY5uykM6+R9GqQ8K/uxy9rx7HNQlGYl1kPzQho1wx4JwY8wC\"\n  crossorigin=\"anonymous\"></script>\n\n<!-- crossorigin is required. Without it the browser cannot read\n     the response to verify it, and the resource is blocked. -->"
+          },
+          {
+            "label": "Generate the hash",
+            "lang": "bash",
+            "code": "curl -s https://cdn.example.com/lib@1.4.2/lib.min.js \\\n  | openssl dgst -sha384 -binary \\\n  | openssl base64 -A\n\n# Prefix the output with sha384- in the attribute."
+          },
+          {
+            "label": "Two accepted versions",
+            "lang": "html",
+            "code": "<!-- Space-separated hashes: the resource passes if it matches\n     any one of them. Useful across a planned upgrade. -->\n<script src=\"…\" integrity=\"sha384-AAA… sha384-BBB…\" crossorigin=\"anonymous\"></script>"
+          }
+        ],
+        "notes": [
+          "Only pin a URL that names a specific version. Pinning `lib/latest.js` guarantees a broken page on the provider's next release.",
+          "Self-hosting is the stronger answer where it is practical: no third-party host in the path, and your own cache headers."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "Missing crossorigin",
+          "body": "An `integrity` attribute without `crossorigin=\"anonymous\"` blocks the resource, because the browser cannot read an opaque response to hash it. The symptom is a script that silently stops loading."
+        },
+        {
+          "title": "Pinning a script that self-updates",
+          "body": "Tag managers, analytics loaders and anything on a versionless URL change by design. A hash turns the provider's next deploy into your outage."
+        },
+        {
+          "title": "A hash for the wrong file",
+          "body": "Minified and unminified builds hash differently, as do files served through a transforming CDN. Generate the hash from the exact URL you are going to reference."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Why does this not affect my score?",
+          "answer": "Because the right answer is not the same for every site. Pinning a deliberately-updated script breaks it, and deducting points would push sites toward a worse configuration. Radar reports the exposure instead."
+        },
+        {
+          "question": "Does this cover my own scripts?",
+          "answer": "No, only scripts and stylesheets from other hosts. A hash on your own file protects against a compromise of your own server, where the attacker could also edit the HTML holding the hash."
+        },
+        {
+          "question": "What about images and fonts?",
+          "answer": "Browsers only support integrity checks on scripts and stylesheets, so those are what Radar reports. Images and fonts are not executed, which is why the specification stops there."
+        }
+      ],
+      "related": ["mixed-content-checker", "csp-strength-checker", "csp-checker"]
+    },
+    {
+      "slug": "security-txt-checker",
+      "checkId": "security_txt",
+      "toolName": "security.txt Checker",
+      "category": "disclosure",
+      "categoryLabel": "Public disclosure",
+      "scoring": { "kind": "informational", "points": 0 },
+      "headerName": "/.well-known/security.txt",
+      "metaTitle": "security.txt Checker — test whether researchers can reach you",
+      "metaDescription": "Free security.txt checker. Looks for a published security.txt at the well-known path and shows what to put in it so vulnerability reports reach the right inbox.",
+      "h1": "If someone found a problem, would they know where to send it?",
+      "lead": "A researcher with a finding and no contact address either gives up or posts it publicly. `security.txt` is one file that decides which.",
+      "whatItIs": [
+        "`security.txt` is a plain text file at `/.well-known/security.txt` listing how to report a security problem to you: a contact address, when the file expires, and optionally your policy, preferred languages and an acknowledgements page. It is described in RFC 9116.",
+        "Radar checks whether the file exists and reports the path it found. This check carries no points — publishing it is a disclosure-process decision, not a configuration weakness — but it is the one item in the informational group where doing something is clearly better than doing nothing."
+      ],
+      "whyItMatters": [
+        "The path from \"a stranger found a bug in your site\" to \"you know about it\" is usually the weakest part of a security posture. Generic contact forms get triaged as spam, sales inboxes do not escalate, and social media is public by construction. A researcher who cannot find a channel in a few minutes moves on, and the finding stays live.",
+        "It also sets expectations. A file that names an address and links a policy tells the reporter what will happen, which makes a co-ordinated disclosure more likely than an unannounced one. It costs nothing to publish and it is the difference between hearing about a problem from a researcher and hearing about it from your visitors."
+      ],
+      "howRadarTests": [
+        "Radar requests the well-known path over HTTPS and reports whether a file came back, along with the path it used. It does not parse the contents, validate the `Expires` field or check the signature.",
+        "No points either way. The finding text differs — one state names the path where the file was found, the other suggests publishing one — and neither moves your grade."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Informational", "points": "—", "when": "A security.txt file was found at the well-known path." },
+        { "status": "warn", "label": "Informational", "points": "—", "when": "No security.txt was found, so a researcher has no documented way to reach you." }
+      ],
+      "fix": {
+        "lead": "One text file, served over HTTPS as `text/plain`. The only field that is strictly required is `Contact`.",
+        "snippets": [
+          {
+            "label": "/.well-known/security.txt",
+            "lang": "text",
+            "code": "Contact: mailto:security@example.com\nExpires: 2027-01-01T00:00:00.000Z\nPreferred-Languages: en\nPolicy: https://example.com/security-policy\nCanonical: https://example.com/.well-known/security.txt\n\n# Contact is required. Expires is required by RFC 9116 and\n# should be under a year out — it is a promise the address\n# still works, so put its renewal in the same calendar as\n# your certificate."
+          },
+          {
+            "label": "nginx",
+            "lang": "nginx",
+            "code": "location = /.well-known/security.txt {\n    default_type text/plain;\n    alias /var/www/well-known/security.txt;\n}"
+          },
+          {
+            "label": "Check it",
+            "lang": "bash",
+            "code": "curl -si https://example.com/.well-known/security.txt | head -20\n\n# Confirm: 200, Content-Type: text/plain, and an address\n# that a human actually reads."
+          }
+        ],
+        "notes": [
+          "The address has to be monitored. A `security@` alias forwarding to an unattended mailbox is worse than no file, because it signals a channel that does not work.",
+          "Serve it from `/.well-known/`. The legacy root path still works in some tooling but the well-known location is the one in the RFC."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "An Expires date in the past",
+          "body": "The field is a statement that the file is current. Once it lapses, a reporter cannot tell whether the address still works. Renew it on a schedule."
+        },
+        {
+          "title": "Served as HTML",
+          "body": "A single-page application that returns `index.html` for unknown paths will answer this path with a 200 and a page. Some tooling accepts it; it is not a `security.txt` file. Check the content type."
+        },
+        {
+          "title": "An unmonitored inbox",
+          "body": "The point of the file is that a message arrives somewhere a person reads. Route it to whoever is on call, not to a shared address nobody owns."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Why no points for this?",
+          "answer": "Because it describes your disclosure process rather than your configuration, and Radar's scored checks are all things a browser acts on. It is reported so the omission is visible, and publishing one is still worth doing."
+        },
+        {
+          "question": "Does publishing this invite attacks?",
+          "answer": "It gives a channel to people who already found something and want to tell you. Attackers do not need an invitation, and they are not the ones reading this file."
+        },
+        {
+          "question": "Does Radar validate the contents?",
+          "answer": "No. It reports whether a file is published at the path. Field validation and signature checking are not part of the current engine."
+        }
+      ],
+      "related": ["directory-listing-checker", "server-header-checker", "https-checker"]
+    },
+    {
+      "slug": "directory-listing-checker",
+      "checkId": "directory_listing",
+      "toolName": "Directory Listing Checker",
+      "category": "disclosure",
+      "categoryLabel": "Public disclosure",
+      "scoring": { "kind": "informational", "points": 0 },
+      "headerName": null,
+      "metaTitle": "Directory Listing Checker — find folders that publish their own contents",
+      "metaDescription": "Free directory listing checker. Tests the asset paths your page references for automatic file indexes that publish every file in a folder, including ones nothing links to.",
+      "h1": "Is a folder on your site listing its own contents?",
+      "lead": "An automatic index publishes everything in a directory, not just the files you linked. Backups, exports and drafts included.",
+      "whatItIs": [
+        "When a web server receives a request for a directory and finds no index file, it can either refuse or generate a listing of what is inside. A generated listing turns a folder into a browsable file share.",
+        "Radar takes the asset paths your page already references — the directories your scripts, styles and images live in — and requests them to see whether an index comes back. It reports what it found without points, because this is context about exposure rather than a header a browser acts on."
+      ],
+      "whyItMatters": [
+        "The exposure is not the files you know about. It is `db-backup.sql` from a migration two years ago, `users-export.csv` from a support request, `.env.bak`, `config.old`, the design mockups, the invoice PDFs. Files nothing links to are invisible until a listing publishes the whole folder, and then they are one click deep.",
+        "Directory listings also map your application for free. Filenames reveal your stack, your naming conventions, which libraries and versions you bundle, and where uploads land — the information that turns a broad scan into a targeted one."
+      ],
+      "howRadarTests": [
+        "Radar derives candidate directories from the subresources on the page it read, then requests those paths and looks for the markers of a generated index. Directories it found appear in the report as evidence, each with its URL.",
+        "This is a narrow probe by design. Radar does not guess paths, brute-force common directory names or crawl your site — it looks at folders your own HTML pointed to. A clean result means those specific paths did not return an index, not that no directory on your site does."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Informational", "points": "—", "when": "No directory index pages were found on the asset paths this page references." },
+        { "status": "warn", "label": "Informational", "points": "—", "when": "One or more directories returned an automatic file index instead of a page." }
+      ],
+      "fix": {
+        "lead": "Turn indexing off at the server, then treat the files that were exposed as having been public.",
+        "snippets": [
+          {
+            "label": "nginx",
+            "lang": "nginx",
+            "code": "# Off by default in nginx, so if you see a listing something\n# switched it on. Check for `autoindex on` and remove it, or be\n# explicit:\nautoindex off;"
+          },
+          {
+            "label": "Apache",
+            "lang": "apache",
+            "code": "<Directory /var/www/html>\n    Options -Indexes\n</Directory>\n\n# Or in .htaccess if you cannot edit the vhost:\n#   Options -Indexes"
+          },
+          {
+            "label": "Belt and braces",
+            "lang": "bash",
+            "code": "# An empty index.html in each folder means even a server that\n# would generate a listing serves nothing instead.\nfind /var/www/html -type d -exec touch {}/index.html \\;"
+          },
+          {
+            "label": "Then clean up",
+            "lang": "bash",
+            "code": "# Anything a listing exposed should be assumed to have been read.\n# Move it out of the web root and rotate what it contained:\nfind /var/www/html -type f \\\n  \\( -name '*.sql' -o -name '*.bak' -o -name '*.old' \\\n     -o -name '*.zip' -o -name '.env*' -o -name '*~' \\)"
+          }
+        ],
+        "notes": [
+          "Turning the listing off does not un-expose a file. Anything that was reachable stays reachable at its direct URL, and credentials in it should be rotated.",
+          "Object storage has its own setting. A public bucket serving your assets can list its contents regardless of what your web server does."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "Fixing the listing, leaving the file",
+          "body": "`Options -Indexes` hides the index. `https://example.com/uploads/db-backup.sql` still downloads for anyone who noted the name, and search engines may already have it. Remove the file."
+        },
+        {
+          "title": "One directory missed",
+          "body": "Listings are usually enabled per-directory or inherited unevenly across vhosts. Check uploads, backups, exports and anything added outside your normal deployment."
+        },
+        {
+          "title": "A CDN caching the listing",
+          "body": "After you disable indexing, purge the cache. An edge node can keep serving the listing it already has."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Does Radar scan for hidden files or common paths?",
+          "answer": "No. It requests directories your own page already referenced. It does not guess filenames or brute-force paths, and a clean result covers only the paths it tested."
+        },
+        {
+          "question": "Why is this not scored?",
+          "answer": "Because it is a finding about exposure rather than a browser-enforced configuration, and because the probe is deliberately narrow. Reporting it without points keeps the score honest about what was actually verified."
+        },
+        {
+          "question": "Are directory listings ever fine?",
+          "answer": "On a deliberate file archive, yes. The problem is a listing nobody chose, on a folder whose contents nobody audited."
+        }
+      ],
+      "related": ["server-header-checker", "security-txt-checker", "mixed-content-checker"]
+    },
+    {
+      "slug": "server-header-checker",
+      "checkId": "server_disclosure",
+      "toolName": "Server Header Checker",
+      "category": "disclosure",
+      "categoryLabel": "Public disclosure",
+      "scoring": { "kind": "informational", "points": 0 },
+      "headerName": "Server / X-Powered-By",
+      "metaTitle": "Server Header Checker — see which software and versions your site advertises",
+      "metaDescription": "Free server header checker. Reads Server, X-Powered-By and related headers plus the generator meta tag, and flags exact version numbers you are publishing.",
+      "h1": "What software does your site say it is running?",
+      "lead": "Naming your stack is low risk. Naming its exact version turns \"find a vulnerability\" into \"look up this version\", which is the whole first step.",
+      "whatItIs": [
+        "Response headers often volunteer what is serving them. Radar reads `Server`, `X-Powered-By`, `X-AspNet-Version`, `X-AspNetMvc-Version`, `X-Generator`, `X-Drupal-Cache`, `X-Runtime` and `X-Version`, plus the `<meta name=\"generator\">` tag in your HTML.",
+        "The distinction Radar draws is between naming software and naming a version. A value containing something that looks like a version number — two numeric components separated by a dot — raises the finding's severity, because that is the value an attacker can look up directly."
+      ],
+      "whyItMatters": [
+        "Version disclosure removes the reconnaissance step. Instead of probing to work out what you run, an attacker reads it from a response header, checks it against published advisories, and knows whether a working exploit exists before sending a second request. Automated scanning does exactly this at scale.",
+        "Naming the software without a version is genuinely minor — it narrows down which attacks are worth trying, and much of it is inferable from behaviour anyway. It is worth removing because it is free to remove, not because it is dangerous. This is why the check carries no points: obscuring a header does not fix an unpatched version, and a scanner that rewarded it would be scoring the wrong thing."
+      ],
+      "howRadarTests": [
+        "Radar collects every one of those headers that is present and non-empty, plus the generator meta tag, and lists each as evidence with its value. If any value matches a version-number pattern, the finding is raised from informational to low severity and the text says explicitly that exact versions are being published.",
+        "No points in any state. The finding exists to tell you what you are broadcasting, and the remediation differs depending on whether versions are involved."
+      ],
+      "bands": [
+        { "status": "pass", "label": "Informational", "points": "—", "when": "No server or framework headers were found." },
+        { "status": "warn", "label": "Informational", "points": "—", "when": "Headers name the software or framework, without a version." },
+        { "status": "warn", "label": "Informational", "points": "—", "when": "Headers name the software and its exact version." }
+      ],
+      "fix": {
+        "lead": "Strip the version first, then decide whether you care about the software name. Both are edge or server settings, not application changes.",
+        "snippets": [
+          {
+            "label": "nginx",
+            "lang": "nginx",
+            "code": "# http block. Reduces `nginx/1.25.3` to `nginx`:\nserver_tokens off;\n\n# Remove it entirely — needs the headers-more module:\n# more_clear_headers Server;\n\n# Drop what an upstream application adds:\nproxy_hide_header X-Powered-By;\nproxy_hide_header X-AspNet-Version;\nproxy_hide_header X-Runtime;"
+          },
+          {
+            "label": "Apache",
+            "lang": "apache",
+            "code": "# httpd.conf — Prod is the shortest value available:\nServerTokens Prod\nServerSignature Off\n\n<IfModule mod_headers.c>\n    Header always unset X-Powered-By\n</IfModule>"
+          },
+          {
+            "label": "Application level",
+            "lang": "text",
+            "code": "PHP        php.ini → expose_php = Off\nExpress    app.disable(\"x-powered-by\")\nRails      config.action_dispatch.default_headers.delete(\"X-Powered-By\")\nASP.NET    remove X-AspNet-Version / X-AspNetMvc-Version in web.config\nWordPress  remove_action(\"wp_head\", \"wp_generator\")  ← the meta tag"
+          },
+          {
+            "label": "Cloudflare",
+            "lang": "text",
+            "code": "Rules → Transform Rules → Modify Response Header\n  Remove  X-Powered-By\n  Remove  X-AspNet-Version\n  Remove  X-Generator\n\nCloudflare replaces the origin Server header with `cloudflare`\non proxied traffic, which handles that one."
+          }
+        ],
+        "notes": [
+          "The `<meta name=\"generator\">` tag is in your HTML, not your headers. Removing headers and leaving the tag publishes the same information.",
+          "Do not mistake this for patching. A hidden version is still the version you are running, and this check carries no points precisely so it cannot be confused with hardening."
+        ]
+      },
+      "pitfalls": [
+        {
+          "title": "The meta generator tag survives",
+          "body": "Header work is done at the server; the tag is emitted by the application or theme. Radar reports it alongside the headers because it leaks the same thing, often with a more precise version."
+        },
+        {
+          "title": "Hiding the header instead of updating",
+          "body": "Obscurity buys a small amount of time against automated scanning and nothing against a targeted look. If the disclosed version has advisories against it, the fix is the upgrade."
+        },
+        {
+          "title": "Version numbers in asset URLs",
+          "body": "`?ver=6.4.2` on a stylesheet publishes the same information the header did. Radar does not report those, and they are worth checking yourself."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Why does this not affect my score?",
+          "answer": "Because removing a header does not change your exposure to the vulnerability it named, and a score that rewarded hiding it would be rewarding the wrong action. Radar reports what you publish and keeps the points for configuration a browser enforces."
+        },
+        {
+          "question": "How does Radar decide a version was leaked?",
+          "answer": "It looks for a version-shaped pattern — two numeric components separated by a dot — in the header values and the generator tag. That raises the severity and changes the remediation text."
+        },
+        {
+          "question": "Should I fake the header?",
+          "answer": "There is little to gain. Fingerprinting works from behaviour as well as headers, and a false value can confuse your own operations. Removing is cleaner than lying."
+        }
+      ],
+      "related": ["directory-listing-checker", "security-txt-checker", "cors-checker"]
+    }
+  ]
+}
